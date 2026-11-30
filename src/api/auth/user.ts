@@ -110,16 +110,51 @@ export const getUserInfo = (): Promise<UserInfoResponse> =>
     auth: true,
   });
 
-export type GuestTokenResponse = {
+export type UpdateUserInfoRequest = {
+  nickname?: string;
+  phoneNumber?: string;
+  password?: string;
+  imgUrl?: string;
+};
+
+export type UpdateUserInfoResponse = {
   statusCode: string;
   data: {
-    uuId: string;
-    guestToken: string;
+    userId: number;
+    username: string;
+    email: string;
+    nickname: string;
+    phoneNumber: string;
+    imgUrl: string;
+    mdfyDate: string;
   };
   message: string;
 };
 
-export const getGuestToken = (): Promise<GuestTokenResponse> =>
-  apiClient('/users/no-login/get-guest-token', {
+/** 바꿀 필드만 보낸다. 서버는 AccessToken으로 사용자를 찾는다 */
+export const updateUserInfo = (body: UpdateUserInfoRequest): Promise<UpdateUserInfoResponse> =>
+  apiClient('/users/update-user-info', {
+    method: 'PUT',
     baseUrl: AUTH_URL,
+    body,
+    auth: true,
+  });
+
+export type VerifyPasswordResponse = {
+  statusCode: string;
+  data: {
+    userId: number;
+    email: string;
+    passwordMatch: boolean;
+  };
+  message: string;
+};
+
+/** 정보 수정 전 본인 확인용. 일치 여부는 passwordMatch로 내려온다 */
+export const verifyPassword = (password: string): Promise<VerifyPasswordResponse> =>
+  apiClient('/users/verify-password', {
+    method: 'POST',
+    baseUrl: AUTH_URL,
+    body: { password },
+    auth: true,
   });

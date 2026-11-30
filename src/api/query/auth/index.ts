@@ -1,21 +1,24 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { type EmailApiResponse, sendEmailCode, verifyEmailCode } from '@/api/auth/email';
 import {
   type CheckEmailDuplicateResponse,
-  type GuestTokenResponse,
   type JoinRequest,
   type JoinResponse,
   type LoginRequest,
   type LoginResponse,
+  type SetUsernameResponse,
+  type UpdateUserInfoResponse,
   checkEmailDuplicate,
-  getGuestToken,
   getRandomNickname,
   getUserInfo,
   joinUser,
   loginUser,
   setUsername,
+  updateUserInfo,
+  verifyPassword,
 } from '@/api/auth/user';
+import { ApiError } from '@/api/client';
 import { getStoredGuestUsername, isLogin, saveGuestUsername } from '@/utils/isLogin';
 
 export const useJoinMutation = () => {
@@ -30,17 +33,51 @@ export const useLoginMutation = () => {
   });
 };
 
-export const useGuestTokenMutation = () => {
-  return useMutation<GuestTokenResponse, Error, void>({
-    mutationFn: getGuestToken,
-  });
-};
+const USER_INFO_KEY = ['userInfo'] as const;
 
 export const useUserInfoQuery = () => {
   return useQuery({
-    queryKey: ['userInfo'],
+    queryKey: USER_INFO_KEY,
     queryFn: getUserInfo,
     enabled: !!isLogin(),
+  });
+};
+
+/** 회원 닉네임(username) 변경. 이미 쓰는 이름이면 409로 실패한다 */
+export const useUpdateUsernameMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation<SetUsernameResponse, Error, string>({
+    mutationFn: setUsername,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: USER_INFO_KEY }),
+  });
+};
+
+/** 회원 연락처 변경. 바꾸는 필드만 보낸다 */
+export const useUpdatePhoneNumberMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation<UpdateUserInfoResponse, Error, string>({
+    mutationFn: (phoneNumber) => updateUserInfo({ phoneNumber }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: USER_INFO_KEY }),
+  });
+};
+
+/**
+ * 비밀번호 변경: 현재 비밀번호로 본인 확인을 한 뒤에만 새 비밀번호를 저장한다.
+ * 불일치는 오류 응답이 아니라 passwordMatch: false로 올 수 있어 직접 오류로 바꾼다.
+ */
+export const useChangePasswordMutation = () => {
+  return useMutation<
+    UpdateUserInfoResponse,
+    Error,
+    { currentPassword: string; newPassword: string }
+  >({
+    mutationFn: async ({ currentPassword, newPassword }) => {
+      const { data } = await verifyPassword(currentPassword);
+      if (!data?.passwordMatch) {
+        throw new ApiError(400, '현재 비밀번호가 일치하지 않아요.');
+      }
+      return updateUserInfo({ password: newPassword });
+    },
   });
 };
 
@@ -49,7 +86,7 @@ const SET_USERNAME_MAX_ATTEMPTS = 3;
 /**
  * 게스트 이름: 랜덤 이름을 받아 set-username으로 서버에 등록하고, 등록에 성공한 이름만 저장한다.
  * 저장된 이름이 있으면 이미 등록된 게스트이므로 다시 호출하지 않는다.
- * set-username은 게스트 토큰으로 사용자를 찾으므로 enter-room으로 토큰을 받은 뒤(enabled)에 호출한다.
+ * set-username은 게스트 토큰으로 사용자를 찾으므로 입장(게스트 세션 발급) 뒤(enabled)에 호출한다.
  * 회원은 username을 쓰므로 호출하지 않는다.
  */
 export const useGuestUsernameQuery = (enabled: boolean) => {
