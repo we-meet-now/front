@@ -2,48 +2,57 @@ export const LOCAL_STORAGE = {
   ACCESS_TOKEN: 'accessToken',
   REFRESH_TOKEN: 'refreshToken',
   GUEST_TOKEN: 'guestToken',
-  GUEST_UUID: 'guestUuid',
+  GUEST_REFRESH_TOKEN: 'guestRefreshToken',
   GUEST_USERNAME: 'guestUsername',
 };
+
+/** 예전 버전이 저장하던 게스트 UUID. 이제 서버가 토큰에서 확인하므로 남아 있으면 지운다 */
+const LEGACY_GUEST_UUID = 'guestUuid';
+
+/** 요청이 가는 도중 만료되지 않도록 만료 직전 토큰은 미리 갱신한다 */
+const EXPIRY_SKEW_MS = 30_000;
 
 /** 게스트 토큰은 회원 전용 화면(PrivateRoute)을 열면 안 되므로 accessToken과 키를 분리한다 */
 export const isLogin = () => localStorage.getItem(LOCAL_STORAGE.ACCESS_TOKEN);
 
 /**
  * 만료 여부만 보려고 payload를 읽는다. 서명 검증은 서버 몫이라 여기서 판단하는 값은 신뢰하지 않는다.
- * 형식이 깨졌으면 만료된 것으로 보고 재발급받게 한다.
+ * 형식이 깨졌으면 만료된 것으로 보고 갱신하게 한다.
  */
 const isTokenExpired = (token: string) => {
   try {
     const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     const { exp } = JSON.parse(atob(payload)) as { exp?: number };
-    return !exp || exp * 1000 <= Date.now();
+    return !exp || exp * 1000 - EXPIRY_SKEW_MS <= Date.now();
   } catch {
     return true;
   }
 };
 
+/** 아직 유효한 게스트 토큰. 만료됐으면 null이지만 지우지 않는다 (refreshToken으로 갱신해야 하므로) */
 export const getStoredGuestToken = () => {
   const token = localStorage.getItem(LOCAL_STORAGE.GUEST_TOKEN);
-  if (!token) return null;
-  if (isTokenExpired(token)) {
-    clearGuestToken();
-    return null;
-  }
-  return token;
+  return token && !isTokenExpired(token) ? token : null;
 };
 
-export const getStoredGuestUuid = () => localStorage.getItem(LOCAL_STORAGE.GUEST_UUID);
+export const getStoredGuestRefreshToken = () =>
+  localStorage.getItem(LOCAL_STORAGE.GUEST_REFRESH_TOKEN);
 
-export const saveGuestToken = (guestToken: string, uuId: string) => {
+/** 갱신하면 바로 쓸 수 있는 게스트 세션이 있는지 */
+export const hasGuestSession = () => !!getStoredGuestRefreshToken() || !!getStoredGuestToken();
+
+/** refreshToken은 갱신마다 바뀌므로 두 값을 항상 함께 저장한다 */
+export const saveGuestSession = (guestToken: string, refreshToken: string) => {
   localStorage.setItem(LOCAL_STORAGE.GUEST_TOKEN, guestToken);
-  localStorage.setItem(LOCAL_STORAGE.GUEST_UUID, uuId);
+  localStorage.setItem(LOCAL_STORAGE.GUEST_REFRESH_TOKEN, refreshToken);
+  localStorage.removeItem(LEGACY_GUEST_UUID);
 };
 
-export const clearGuestToken = () => {
+export const clearGuestSession = () => {
   localStorage.removeItem(LOCAL_STORAGE.GUEST_TOKEN);
-  localStorage.removeItem(LOCAL_STORAGE.GUEST_UUID);
-  // 토큰이 만료되면 새 게스트(uuId)가 되므로 username도 새로 받는다
+  localStorage.removeItem(LOCAL_STORAGE.GUEST_REFRESH_TOKEN);
+  localStorage.removeItem(LEGACY_GUEST_UUID);
+  // 세션을 잃으면 새 게스트가 되므로 username도 새로 받는다
   localStorage.removeItem(LOCAL_STORAGE.GUEST_USERNAME);
 };
 
@@ -52,5 +61,3 @@ export const getStoredGuestUsername = () => localStorage.getItem(LOCAL_STORAGE.G
 export const saveGuestUsername = (username: string) => {
   localStorage.setItem(LOCAL_STORAGE.GUEST_USERNAME, username);
 };
-
-export const getAuthToken = () => isLogin() ?? getStoredGuestToken();

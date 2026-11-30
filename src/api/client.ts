@@ -1,20 +1,10 @@
-import { getAuthToken } from '@/utils/isLogin';
+import { isLogin } from '@/utils/isLogin';
 
+import { getRequestAuthToken, refreshRejectedGuestToken } from './auth/guest-session';
 import { API_MODE, BASE_URL } from './config';
+import { ApiError } from './error';
 
-/** 상태 코드별로 다른 안내를 보여줘야 하는 화면이 있어 status를 error에 실어 보낸다. */
-export class ApiError extends Error {
-  status: number;
-  /** FastAPI 검증 오류(422)에서 문제가 된 필드 이름. 화면별로 안내 문구를 고를 때 쓴다 */
-  invalidFields: string[];
-
-  constructor(status: number, message: string, invalidFields: string[] = []) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.invalidFields = invalidFields;
-  }
-}
+export { ApiError };
 
 type FastApiValidationItem = { loc?: (string | number)[]; msg?: string };
 
@@ -29,20 +19,25 @@ const getInvalidFields = (detail: unknown): string[] => {
 };
 
 /**
- * 사내 백엔드는 message, FastAPI는 detail로 사유를 내려준다.
+ * 사내 백엔드는 message, 채팅 서버는 statusMsg, FastAPI는 detail로 사유를 내려준다.
  * FastAPI 422는 detail이 배열이라 그대로 보여줄 수 없으므로 문제 필드만 담아 안내한다.
  * 서버 내부 메시지(영문 검증 문구 등)는 화면에 그대로 노출하지 않는다.
  */
 const getErrorMessage = (body: unknown, invalidFields: string[]) => {
-  const { message, detail } = (body ?? {}) as { message?: unknown; detail?: unknown };
+  const { message, statusMsg, detail } = (body ?? {}) as {
+    message?: unknown;
+    statusMsg?: unknown;
+    detail?: unknown;
+  };
   if (typeof message === 'string' && message) return message;
+  if (typeof statusMsg === 'string' && statusMsg) return statusMsg;
   if (typeof detail === 'string' && detail) return detail;
   if (invalidFields.length > 0) return `입력값이 올바르지 않아요 (${invalidFields.join(', ')})`;
   return '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
 };
 
 type RequestOptions = {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PUT';
   body?: unknown;
   baseUrl?: string;
   auth?: boolean;
@@ -50,26 +45,33 @@ type RequestOptions = {
 
 export const apiClient = async <T>(url: string, options?: RequestOptions): Promise<T> => {
   if (API_MODE === 'server') {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+    const send = (token: string | null) => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      return fetch(`${options?.baseUrl ?? BASE_URL}${url}`, {
+        method: options?.method ?? 'GET',
+        headers,
+        body: options?.body ? JSON.stringify(options.body) : undefined,
+      });
     };
 
-    if (options?.auth) {
-      // 회원 토큰이 우선이고, 초대 링크로 들어온 비회원은 게스트 토큰으로 호출한다
-      const token = getAuthToken();
-      if (token) headers.Authorization = `Bearer ${token}`;
-    }
+    // 회원 토큰이 우선이고, 초대 링크로 들어온 비회원은 게스트 토큰으로 호출한다
+    const token = options?.auth ? await getRequestAuthToken() : null;
+    let res = await send(token);
 
-    const res = await fetch(`${options?.baseUrl ?? BASE_URL}${url}`, {
-      method: options?.method ?? 'GET',
-      headers,
-      body: options?.body ? JSON.stringify(options.body) : undefined,
-    });
+    // 게스트 토큰이 거부되면 refreshToken으로 한 번만 갱신해서 다시 보낸다
+    if (res.status === 401 && token && !isLogin()) {
+      const nextToken = await refreshRejectedGuestToken(token);
+      if (nextToken) res = await send(nextToken);
+    }
 
     if (!res.ok) {
       const body = await res.json().catch(() => null);
       const invalidFields = getInvalidFields(body?.detail);
-      throw new ApiError(res.status, getErrorMessage(body, invalidFields), invalidFields);
+      throw new ApiError(res.status, getErrorMessage(body, invalidFields), invalidFields, body);
     }
 
     return res.json();

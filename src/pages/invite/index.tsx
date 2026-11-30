@@ -2,7 +2,7 @@ import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-
 
 import { Button } from '@/ui/button/button';
 import { getRoomPath } from '@/utils/invite-link';
-import { getStoredGuestToken, isLogin } from '@/utils/isLogin';
+import { hasGuestSession, isLogin } from '@/utils/isLogin';
 
 import * as styles from './page.css';
 
@@ -15,14 +15,14 @@ export const InvitePage = () => {
 
   const roomPath = getRoomPath(roomId, searchParams.get('code'));
 
-  // 회원이거나 아직 유효한 게스트 토큰이 있으면 재발급 없이 바로 입장
-  if (isLogin() || getStoredGuestToken()) return <Navigate replace to={roomPath} />;
+  // 회원이거나 이어 쓸 수 있는 게스트 세션이 있으면 바로 입장 (만료된 게스트 토큰은 입장 직전에 갱신한다)
+  if (isLogin() || hasGuestSession()) return <Navigate replace to={roomPath} />;
 
   const handleLogin = () => {
     navigate(`/login?redirect=${encodeURIComponent(roomPath)}`);
   };
 
-  // 게스트 토큰은 채팅방의 enter-room 응답으로 발급·저장되므로 여기서는 이동만 한다
+  // 게스트 세션은 채팅방 입장 직전에 발급되므로 여기서는 이동만 한다
   const handleGuestEnter = () => {
     navigate(roomPath, { replace: true });
   };

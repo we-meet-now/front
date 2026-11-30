@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { revokeGuestSession } from '@/api/auth/guest-session';
 import { useLoginMutation } from '@/api/query/auth';
 import { AppBar } from '@/ui/appbar/app-bar';
 import { Button } from '@/ui/button/button';
 import { PageLayout } from '@/ui/layout/page-layout';
 import { Spacer } from '@/ui/spacer/spacer';
 import { getSafeRedirect } from '@/utils/invite-link';
-import { LOCAL_STORAGE, clearGuestToken, isLogin } from '@/utils/isLogin';
+import { LOCAL_STORAGE, isLogin } from '@/utils/isLogin';
 
 import * as styles from './page.css';
 
@@ -33,7 +34,8 @@ export const LoginPage = () => {
         onSuccess: ({ data }) => {
           localStorage.setItem(LOCAL_STORAGE.ACCESS_TOKEN, data.accessToken);
           localStorage.setItem(LOCAL_STORAGE.REFRESH_TOKEN, data.refreshToken);
-          clearGuestToken();
+          // 회원으로 바뀌면 게스트 세션은 더 쓰지 않으므로 서버에서도 폐기한다 (실패해도 로그인은 진행)
+          void revokeGuestSession();
           // 뒤로가기로 로그인 폼에 다시 돌아오지 않도록 히스토리를 교체한다
           navigate(redirectPath, { replace: true });
         },

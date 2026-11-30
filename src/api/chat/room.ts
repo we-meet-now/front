@@ -1,4 +1,5 @@
-import { apiClient } from '../client';
+import type { IssuedGuestSession } from '../auth/guest-session';
+import { ApiError, apiClient } from '../client';
 import { CHAT_URL } from '../config';
 
 export type CreateChatRoomRequest = {
@@ -54,7 +55,7 @@ export type MyChatRoomsResponse = {
   message: string;
 };
 
-/** 회원 토큰 기준으로 서버가 본인이 참여 중인 방만 내려준다 */
+/** 회원·게스트 토큰 기준으로 서버가 본인이 참여 중인 방만 내려준다 (uuid query는 보내지 않는다) */
 export const getMyChatRooms = (): Promise<MyChatRoomsResponse> =>
   apiClient('/chat-rooms', {
     baseUrl: CHAT_URL,
@@ -84,12 +85,15 @@ export const leaveChatRoom = async (roomId: number): Promise<LeaveChatRoomRespon
 
 export type EnterRoomRequest = {
   roomId: number;
+  /** 초대 링크로 처음 들어오는 회원은 아직 방 참여자가 아니라서 초대 코드로 참여를 확인받는다 */
+  enterCode?: string;
 };
 
 export type ChatHistoryItem = {
   chatId: number;
   chatRoomId: number;
   userId: number | null;
+  /** 예전 게스트 메시지에만 남아 있을 수 있다. 지금은 서버가 인증된 사용자 ID(userId)로 저장한다 */
   uuId?: string | null;
   /** 서버가 확인한 보낸 사람 이름 */
   username?: string | null;
@@ -98,19 +102,22 @@ export type ChatHistoryItem = {
   inpDate: string;
 };
 
+/** uuId도 함께 올 수 있지만 서버가 토큰에서 확인하므로 쓰지 않는다 */
 export type EnterRoomResponse = {
-  uuId: string;
   statusCode: string;
   statusMsg: string;
   markedReadCount: number;
-  guestToken: string;
-  isRefreshed: string;
-  loginedUserId: number;
+  /** 서버가 토큰으로 확인한 내 사용자 ID (게스트 포함). 신규 게스트 발급 응답에는 없다 */
+  loginedUserId?: number;
+  /** 무인증 입장으로 신규 게스트가 발급될 때(statusCode 2030)만 온다 */
+  guestToken?: string;
+  /** 무인증 입장으로 신규 게스트가 발급될 때(statusCode 2030)만 온다 */
+  refreshToken?: string;
   /** 대화 내역이 없으면(게스트 첫 입장 등) null로 온다 */
   chatList: ChatHistoryItem[] | null;
 };
 
-/** 회원·게스트 모두 Authorization 토큰으로 식별된다 */
+/** 회원·게스트 모두 Authorization 토큰으로 식별된다. 본문에 uuId·userId를 넣지 않는다 */
 export const enterRoom = (body: EnterRoomRequest): Promise<EnterRoomResponse> =>
   apiClient('/chat-rooms/enter-room', {
     method: 'POST',
@@ -118,3 +125,28 @@ export const enterRoom = (body: EnterRoomRequest): Promise<EnterRoomResponse> =>
     body,
     auth: true,
   });
+
+export type NewGuestEntry = {
+  session: IssuedGuestSession;
+  /** 발급 응답(statusCode 2030). 채팅 내역·loginedUserId는 없다 */
+  entry: EnterRoomResponse;
+};
+
+/**
+ * 처음 오는 게스트용 무인증 입장. 서버는 새 게스트(guestToken + refreshToken)만 발급하고 방 참여자로는 등록하지 않는다.
+ * 그래서 이 토큰으로 enter-room을 다시 부르면 403이므로, 발급 응답을 그대로 입장 결과로 쓴다.
+ */
+export const enterRoomAsNewGuest = async (roomId: number): Promise<NewGuestEntry> => {
+  const res = await apiClient<EnterRoomResponse>('/chat-rooms/enter-room', {
+    method: 'POST',
+    baseUrl: CHAT_URL,
+    body: { roomId } satisfies EnterRoomRequest,
+  });
+  if (!res.guestToken || !res.refreshToken) {
+    throw new ApiError(500, '게스트로 입장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
+  return {
+    session: { guestToken: res.guestToken, refreshToken: res.refreshToken },
+    entry: { ...res, chatList: null },
+  };
+};

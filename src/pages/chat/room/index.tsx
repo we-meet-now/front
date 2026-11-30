@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import type { EnterRoomResponse } from '@/api/chat/room';
+import { ApiError } from '@/api/client';
 import { useGuestUsernameQuery, useUserInfoQuery } from '@/api/query/auth';
 import { useEnterRoomQuery, useLeaveChatRoomMutation, useMyChatRoomsQuery } from '@/api/query/chat';
 import { type StompMessage, useStompChat } from '@/hooks/useStompChat';
@@ -11,8 +12,10 @@ import { AppBar } from '@/ui/appbar/app-bar';
 import { ConfirmPopup } from '@/ui/confirm-popup/confirm-popup';
 import { GNB } from '@/ui/gnb/gnb';
 import { PageLayout } from '@/ui/layout/page-layout';
+import { Toast } from '@/ui/toast/toast';
 import { cx } from '@/ui/utils';
-import { getStoredGuestUuid, isLogin } from '@/utils/isLogin';
+import { buildInviteLink } from '@/utils/invite-link';
+import { isLogin } from '@/utils/isLogin';
 
 import * as styles from './page.css';
 
@@ -37,7 +40,7 @@ const getAvatarColor = (name: string) =>
   AVATAR_COLOR_MAP[name] ??
   `hsl(${[...name].reduce((acc, c) => acc + c.charCodeAt(0), 0) % 360},60%,50%)`;
 
-/** 게스트는 userId가 null이라 uuId로, 회원은 userId로 보낸 사람을 구분한다 */
+/** 보낸 사람 구분. 예전 게스트 메시지는 userId 없이 uuId만 있어서 uuId를 먼저 본다 */
 const getSenderKey = (stomp: Pick<StompMessage, 'userId' | 'uuId'>) =>
   stomp.uuId ?? String(stomp.userId);
 
@@ -45,24 +48,39 @@ const getSenderKey = (stomp: Pick<StompMessage, 'userId' | 'uuId'>) =>
 const getSenderName = (stomp: Pick<StompMessage, 'userId' | 'uuId' | 'username'>) =>
   stomp.username || getSenderKey(stomp);
 
-/** 메시지의 getSenderKey와 비교할 내 식별자 */
-const getMyChatKey = (enterData: EnterRoomResponse) =>
-  isLogin() ? String(enterData.loginedUserId) : (getStoredGuestUuid() ?? enterData.uuId);
+type ChatIdentity = { userId: number | null; username: string | null };
 
-type ChatIdentity = { userId: number | null; uuId: string | null; username: string | null };
+/**
+ * enter-room 실패 안내. 명세상 401은 토큰이 없거나 만료·무효, 403(statusCode 4030)은 이 방의 참여자가 아님이다.
+ * 서버는 초대 코드(enterCode)로 참여자를 등록하는 API가 없어, 참여자가 아니면 프론트에서 입장시킬 방법이 없다.
+ */
+const getEnterRoomErrorText = (error: Error) => {
+  if (error instanceof ApiError && error.status === 403) {
+    return '이 채팅방의 참여자가 아니라서 입장할 수 없어요. 모임을 만든 사람에게 참여를 요청해 주세요.';
+  }
+  if (error instanceof ApiError && error.status === 401) {
+    return isLogin()
+      ? '로그인이 만료되었어요. 다시 로그인한 뒤 입장해 주세요.'
+      : '게스트 인증이 만료되었어요. 초대 링크로 다시 들어와 주세요.';
+  }
+  // 없거나 삭제된 방. 랜딩 '모임 참여하기'에 잘못된 방 번호를 넣었을 때도 여기로 온다
+  if (error instanceof ApiError && error.status === 404) {
+    return '참여할 수 없는 모임이에요.';
+  }
+  return `채팅방 입장에 실패했어요. (${error.message})`;
+};
 
+/** 회원·게스트 모두 서버가 토큰으로 확인한 loginedUserId가 내 ID다 (UUID는 쓰지 않는다) */
 const getMyIdentity = (enterData: EnterRoomResponse, guestUsername?: string): ChatIdentity => ({
   userId: enterData.loginedUserId ?? null,
-  uuId: isLogin() ? null : (getStoredGuestUuid() ?? enterData.uuId),
   username: isLogin() ? null : (guestUsername ?? null),
 });
 
 /**
- * 서버는 게스트 메시지를 돌려줄 때 uuId 없이 토큰으로 찾은 userId·username만 채운다.
- * 게스트는 자기 서버 userId를 모르므로 username으로 구분한다 (username은 서버에서 중복 불가).
+ * 서버는 메시지 작성자를 인증된 사용자 ID(userId)로 채운다.
+ * 게스트는 userId 없이 저장된 예전 메시지가 있을 수 있어 username으로도 구분한다 (username은 서버에서 중복 불가).
  */
-const isMyMessage = (stomp: Pick<StompMessage, 'userId' | 'uuId' | 'username'>, me: ChatIdentity) =>
-  (me.uuId != null && stomp.uuId === me.uuId) ||
+const isMyMessage = (stomp: Pick<StompMessage, 'userId' | 'username'>, me: ChatIdentity) =>
   (me.userId != null && stomp.userId != null && Number(stomp.userId) === me.userId) ||
   (me.username != null && stomp.username === me.username);
 
@@ -112,22 +130,20 @@ const stompMsgToMessage = (
 export const ChatRoomPage = () => {
   const navigate = useNavigate();
   const { roomId } = useParams();
+  const [searchParams] = useSearchParams();
   const chatRoomId = Number(roomId);
-  const enterRoomQuery = useEnterRoomQuery(chatRoomId);
+  const enterRoomQuery = useEnterRoomQuery(chatRoomId, searchParams.get('code'));
   const enterData = enterRoomQuery.data;
-  // 방 이름은 내 모임 목록에서 찾는다. 게스트는 목록 API를 쓸 수 없어 기본 이름을 보여준다
+  // 방 이름은 내 모임 목록에서 찾는다 (게스트도 게스트 토큰으로 목록을 받는다). 없으면 기본 이름을 보여준다
   const { data: myRooms } = useMyChatRoomsQuery();
-  const roomName =
-    myRooms?.find(({ chatRoom }) => chatRoom.chatRoomId === chatRoomId)?.chatRoom.chatRoomNm ??
-    '채팅방';
-  // 내 메시지 구분용 식별자 (회원: userId, 게스트: uuId)
-  const username = enterData ? getMyChatKey(enterData) : MY_USERNAME;
-  // STOMP 본문: 회원은 userId만, 게스트는 userId null + uuId
-  const myUserId = enterData && isLogin() ? enterData.loginedUserId : null;
-  const guestUuid = enterData && !isLogin() ? getMyChatKey(enterData) : undefined;
+  const myRoom = myRooms?.find(({ chatRoom }) => chatRoom.chatRoomId === chatRoomId)?.chatRoom;
+  const roomName = myRoom?.chatRoomNm ?? '채팅방';
+  // 초대 코드는 내 모임 목록 값을 우선 쓰고, 목록에 없으면 초대 링크로 들어온 주소의 code를 쓴다
+  const enterCode = myRoom?.enterCode || searchParams.get('code');
+  // 이름을 아직 받지 못했을 때 대신 보여줄 값
+  const username = enterData?.loginedUserId != null ? String(enterData.loginedUserId) : MY_USERNAME;
   // 수신 effect 의존성으로 쓰므로 객체 대신 원시값으로 둔다
   const myIdentityUserId = enterData?.loginedUserId ?? null;
-  const myIdentityUuId = guestUuid ?? null;
   // 마이페이지를 거치지 않고 바로 입장해도 이름이 있도록 채팅방에서 직접 조회한다 (회원/게스트 중 하나만 호출됨)
   const { data: userInfo } = useUserInfoQuery();
   const guestUsernameQuery = useGuestUsernameQuery(enterRoomQuery.isSuccess);
@@ -141,6 +157,7 @@ export const ChatRoomPage = () => {
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [isLeaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const leaveMutation = useLeaveChatRoomMutation();
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -152,15 +169,15 @@ export const ChatRoomPage = () => {
     sendMessage,
   } = useStompChat({
     roomId: chatRoomId,
-    userId: myUserId,
-    uuId: guestUuid,
     enabled: enterRoomQuery.isSuccess && isGuestUsernameSettled,
   });
 
   // 입장 응답의 지난 대화로 store를 채운다
   useEffect(() => {
     if (enterRoomQuery.isError) {
-      chatStore.setMessages([{ id: 0, type: 'system', text: '채팅방 입장에 실패했어요.' }]);
+      chatStore.setMessages([
+        { id: 0, type: 'system', text: getEnterRoomErrorText(enterRoomQuery.error) },
+      ]);
       return;
     }
     if (!enterData) return;
@@ -172,7 +189,7 @@ export const ChatRoomPage = () => {
         .map((chat, index) => stompMsgToMessage(chat, -(index + 1), me, new Date(chat.inpDate)))
         .filter((msg): msg is Message => msg !== null),
     );
-  }, [enterData, enterRoomQuery.isError, guestUsername]);
+  }, [enterData, enterRoomQuery.isError, enterRoomQuery.error, guestUsername]);
 
   useEffect(() => {
     return chatStore.subscribe(() => {
@@ -184,11 +201,11 @@ export const ChatRoomPage = () => {
   useEffect(() => {
     if (stompMessages.length === 0) return;
     const latest = stompMessages[stompMessages.length - 1];
-    const me = { userId: myIdentityUserId, uuId: myIdentityUuId, username: myIdentityUsername };
+    const me = { userId: myIdentityUserId, username: myIdentityUsername };
     if (latest.chatType === 'CHAT' && isMyMessage(latest, me)) return;
     const msg = stompMsgToMessage(latest, nextIdRef.current++, me);
     if (msg) chatStore.addMessage(msg);
-  }, [stompMessages, myIdentityUserId, myIdentityUuId, myIdentityUsername]);
+  }, [stompMessages, myIdentityUserId, myIdentityUsername]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -225,6 +242,20 @@ export const ChatRoomPage = () => {
       e.preventDefault();
       handleSend();
     }
+  };
+
+  // 나갔다가 다시 들어오려는 참여자(게스트 포함)에게 다시 보낼 수 있도록 방 안에서 초대 링크를 복사한다
+  const handleCopyInviteLink = () => {
+    setMenuOpen(false);
+    if (!roomId || !enterCode) {
+      setToastMessage('초대 코드가 없어 링크를 만들 수 없어요');
+      return;
+    }
+    // clipboard API는 보안 컨텍스트(https/localhost)에서만 동작하므로 실패도 알린다
+    navigator.clipboard
+      .writeText(buildInviteLink(roomId, enterCode))
+      .then(() => setToastMessage('초대 링크가 복사되었어요'))
+      .catch(() => setToastMessage('링크를 복사하지 못했어요'));
   };
 
   const openLeaveConfirm = () => {
@@ -361,6 +392,17 @@ export const ChatRoomPage = () => {
       {isMenuOpen && (
         <ActionSheet
           items={[
+            // 링크 공유는 회원(방장·참여자)만 한다. 게스트는 메뉴에 노출하지 않는다
+            ...(isLogin()
+              ? [
+                  {
+                    icon: '🔗',
+                    label: '초대 링크 복사',
+                    desc: '나간 사람도 이 링크로 다시 들어올 수 있어요',
+                    onClick: handleCopyInviteLink,
+                  },
+                ]
+              : []),
             {
               icon: '🚪',
               label: '채팅방 나가기',
@@ -383,6 +425,8 @@ export const ChatRoomPage = () => {
           onClose={() => setLeaveConfirmOpen(false)}
         />
       )}
+
+      {toastMessage && <Toast title={toastMessage} onClose={() => setToastMessage(null)} />}
     </PageLayout>
   );
 };
