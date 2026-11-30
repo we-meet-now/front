@@ -17,3 +17,25 @@ export const formatCreatedDate = (inpDate: string) => {
   if (Number.isNaN(date.getTime())) return '';
   return `${date.getMonth() + 1}월 ${date.getDate()}일 생성`;
 };
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** 모임 날짜. 아직 정해지지 않았으면 조율 중으로, 날짜로 읽을 수 없는 값이면 받은 그대로 보여준다 */
+export const formatMeetDate = (meetTime: string | null) => {
+  if (!meetTime) return '날짜 조율 중';
+  const date = new Date(meetTime);
+  if (Number.isNaN(date.getTime())) return meetTime;
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 (${WEEKDAYS[date.getDay()]})`;
+};
+
+/** 최근 활동 순 정렬 기준. 마지막 메시지 시각을 주는 API가 없어 방 수정일(없으면 생성일)을 쓴다 */
+export const getRoomActivityTime = ({
+  mdfyDate,
+  inpDate,
+}: {
+  mdfyDate: string;
+  inpDate: string;
+}) => {
+  const time = new Date(mdfyDate || inpDate).getTime();
+  return Number.isNaN(time) ? 0 : time;
+};

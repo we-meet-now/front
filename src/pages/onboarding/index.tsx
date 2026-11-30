@@ -1,12 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import type { MyChatRoomItem } from '@/api/chat/room';
+import { useMyChatRoomsQuery } from '@/api/query/chat';
 import { OnboardingLogo } from '@/assets';
 import { Button } from '@/ui/button/button';
+import { ConfirmPopup } from '@/ui/confirm-popup/confirm-popup';
 import { PageLayout } from '@/ui/layout/page-layout';
 import { Popup } from '@/ui/popup/popup';
 import { cx } from '@/ui/utils';
+import { getRoomPath, parseInviteInput } from '@/utils/invite-link';
 import { isLogin } from '@/utils/isLogin';
+import { formatMeetDate, getRoomActivityTime } from '@/utils/room';
 
 import * as styles from './page.css';
 
@@ -234,14 +239,153 @@ const AiManagerIllust = () => (
 );
 
 const CARDS = [
-  { Illust: AiManagerIllust, title: 'AI 매니저' },
-  { Illust: CalendarIllust, title: '모임 일정 조율 캘린더' },
-  { Illust: MapIllust, title: 'AI 모임장소 추천' },
-  { Illust: SettlementIllust, title: '빠른 정산' },
+  { key: 'ai', Illust: AiManagerIllust, title: 'AI 매니저' },
+  { key: 'schedule', Illust: CalendarIllust, title: '모임 일정 조율 캘린더' },
+  { key: 'place', Illust: MapIllust, title: 'AI 모임장소 추천' },
+  { key: 'settlement', Illust: SettlementIllust, title: '빠른 정산' },
 ];
+
+/** 위밋톡 알아보기(PC-12)에서 `?intro=schedule`로 들어오면 일정 알림 소개 카드부터 보여준다 */
+const INTRO_QUERY = 'intro';
+
+const CREATE_MEETING_PATH = '/create-meeting';
+const LOGIN_FOR_CREATE_PATH = `/login?redirect=${encodeURIComponent(CREATE_MEETING_PATH)}`;
+
+/** 참여 중인 모임은 2개까지만 펼쳐 두고 나머지는 '외 N개 더보기'로 접는다 */
+const JOINED_PREVIEW_COUNT = 2;
+
+const PinIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden className={styles.placeIcon}>
+    <path
+      d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+    <circle cx="12" cy="10" r="2.4" stroke="currentColor" strokeWidth="1.8" />
+  </svg>
+);
+
+/**
+ * 이 브라우저에 비로그인(게스트)으로 참여한 모임. 서버가 게스트 토큰 기준으로 참여 중인 방만 내려주므로
+ * 삭제되거나 내보내진 모임은 이미 빠져 있다. 목록이 비었거나 불러오지 못하면 영역 자체를 숨긴다.
+ */
+const JoinedMeetings = ({ onSelect }: { onSelect: (item: MyChatRoomItem) => void }) => {
+  const { data: rooms } = useMyChatRoomsQuery();
+  const [isExpanded, setExpanded] = useState(false);
+
+  if (!rooms || rooms.length === 0) return null;
+
+  const sorted = [...rooms].sort(
+    (a, b) => getRoomActivityTime(b.chatRoom) - getRoomActivityTime(a.chatRoom),
+  );
+  const visible = isExpanded ? sorted : sorted.slice(0, JOINED_PREVIEW_COUNT);
+  const hiddenCount = sorted.length - visible.length;
+
+  return (
+    <section className={styles.joined} aria-label="참여 중인 모임">
+      <div className={styles.joinedTitle}>참여 중인 모임이 있어요</div>
+      <ul className={styles.joinedList}>
+        {visible.map((item) => (
+          <li key={item.chatRoom.chatRoomId}>
+            <button type="button" className={styles.joinedItem} onClick={() => onSelect(item)}>
+              <span className={styles.joinedName}>{item.chatRoom.chatRoomNm}</span>
+              <span className={styles.joinedDate}>{formatMeetDate(item.chatRoom.meetTime)}</span>
+              <span className={styles.chevron} aria-hidden>
+                ›
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {hiddenCount > 0 && (
+        <button type="button" className={styles.joinedMore} onClick={() => setExpanded(true)}>
+          외 {hiddenCount}개 더보기
+        </button>
+      )}
+    </section>
+  );
+};
+
+const INVALID_INVITE_MESSAGE = '올바른 초대 링크가 아니에요';
+
+/** 초대 링크(또는 링크 뒷부분)를 받아 로그인 없이 바로 채팅방에 입장시킨다 */
+const JoinMeetingPopup = ({
+  onClose,
+  onCreateMeeting,
+}: {
+  onClose: () => void;
+  onCreateMeeting: () => void;
+}) => {
+  const navigate = useNavigate();
+  const [inviteInput, setInviteInput] = useState('');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const target = parseInviteInput(inviteInput);
+    if (!target) {
+      setErrorMessage(INVALID_INVITE_MESSAGE);
+      return;
+    }
+    // 회원/게스트 분기 화면(InvitePage)을 거치지 않고 바로 입장한다.
+    // 비로그인이면 채팅방이 입장 직전에 게스트 세션을 발급받는다
+    navigate(getRoomPath(target.roomId, target.enterCode));
+  };
+
+  return (
+    <Popup
+      title="모임 참여하기"
+      subtitle="위밋톡 모임은 초대 링크로 참여할 수 있어요. 모임을 연 사람에게 초대 링크를 받아 보세요."
+      onClose={onClose}
+      footer={
+        <span>
+          초대 링크가 없으신가요?
+          <button type="button" className={styles.joinFooterLink} onClick={onCreateMeeting}>
+            모임 만들기
+          </button>
+        </span>
+      }
+    >
+      <form className={styles.joinField} onSubmit={handleSubmit} noValidate>
+        <div className={styles.joinInputGroup}>
+          <input
+            className={cx(styles.joinInput, errorMessage && styles.joinInputError)}
+            placeholder="초대 링크 입력"
+            value={inviteInput}
+            onChange={(e) => {
+              setInviteInput(e.target.value);
+              setErrorMessage(null);
+            }}
+            aria-label="초대 링크"
+            aria-invalid={!!errorMessage}
+            aria-describedby={errorMessage ? 'join-error' : undefined}
+            autoComplete="off"
+            autoFocus
+          />
+          {errorMessage && (
+            <p id="join-error" className={styles.joinError} role="alert">
+              {errorMessage}
+            </p>
+          )}
+        </div>
+        <Button
+          type="submit"
+          size="l"
+          color="blue"
+          disabled={!inviteInput.trim()}
+          style={{ minWidth: 0, width: '100%' }}
+        >
+          참여하기
+        </Button>
+      </form>
+    </Popup>
+  );
+};
 
 export const OnBoardingPage = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const cardBoxRef = useRef<HTMLDivElement>(null);
   const isDragging = useRef(false);
   const startX = useRef(0);
@@ -249,12 +393,25 @@ export const OnBoardingPage = () => {
   const rafId = useRef<number | undefined>(undefined);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isJoinPopupOpen, setJoinPopupOpen] = useState(false);
-  const [joinCode, setJoinCode] = useState('');
+  const [isLoginGuideOpen, setLoginGuideOpen] = useState(false);
+  const loggedIn = !!isLogin();
+  const initialCardIndex = Math.max(
+    CARDS.findIndex(({ key }) => key === searchParams.get(INTRO_QUERY)),
+    0,
+  );
 
-  const handleJoin = () => {
-    if (!joinCode) return;
+  /** 모임 생성은 회원만 가능하므로 비로그인이면 로그인 안내부터 띄운다 */
+  const handleCreateMeeting = () => {
     setJoinPopupOpen(false);
-    navigate(`/meeting/${joinCode}`);
+    if (isLogin()) {
+      navigate(CREATE_MEETING_PATH);
+      return;
+    }
+    setLoginGuideOpen(true);
+  };
+
+  const handleJoinedSelect = ({ chatRoom }: MyChatRoomItem) => {
+    navigate(getRoomPath(String(chatRoom.chatRoomId), chatRoom.enterCode));
   };
 
   const updateCardVisuals = () => {
@@ -290,6 +447,15 @@ export const OnBoardingPage = () => {
   };
 
   useEffect(() => {
+    // 특정 소개 카드부터 보여줘야 하면 애니메이션 없이 그 카드를 가운데로 옮긴다 (세로 스크롤은 건드리지 않는다)
+    const box = cardBoxRef.current;
+    const initialCard = box?.children[initialCardIndex] as HTMLElement | undefined;
+    if (box && initialCard && initialCardIndex > 0) {
+      const boxRect = box.getBoundingClientRect();
+      const cardRect = initialCard.getBoundingClientRect();
+      box.scrollLeft += cardRect.left + cardRect.width / 2 - (boxRect.left + boxRect.width / 2);
+    }
+
     updateCardVisuals();
     window.addEventListener('resize', updateCardVisuals);
     return () => {
@@ -324,6 +490,9 @@ export const OnBoardingPage = () => {
 
   return (
     <PageLayout className={styles.onboarding}>
+      {/* 비로그인 참여 기록이 있을 때만 보인다. 회원은 홈에서 모임을 보므로 여기서는 보여주지 않는다 */}
+      {!loggedIn && <JoinedMeetings onSelect={handleJoinedSelect} />}
+
       <div className={styles.logo}>
         <OnboardingLogo />
       </div>
@@ -340,8 +509,8 @@ export const OnBoardingPage = () => {
         onMouseUp={onMouseUp}
         onMouseLeave={onMouseUp}
       >
-        {CARDS.map(({ Illust, title }) => (
-          <div key={title} className={styles.card}>
+        {CARDS.map(({ key, Illust, title }) => (
+          <div key={key} className={styles.card}>
             <span className={styles.cardTitle}>{title}</span>
             <div className={styles.cardImage}>
               <Illust />
@@ -351,9 +520,9 @@ export const OnBoardingPage = () => {
       </div>
 
       <div className={styles.dotRow}>
-        {CARDS.map(({ title }, index) => (
+        {CARDS.map(({ key, title }, index) => (
           <button
-            key={title}
+            key={key}
             type="button"
             aria-label={`${title} 카드로 이동`}
             className={cx(styles.dot, index === activeIndex && styles.dotActive)}
@@ -363,70 +532,56 @@ export const OnBoardingPage = () => {
       </div>
 
       <div className={styles.buttonContainer}>
-        <Button size="l" color="blue" onClick={() => navigate('/chat')}>
+        <Button size="l" color="blue" className={styles.fullButton} onClick={handleCreateMeeting}>
           모임 만들기
         </Button>
-        <Button size="l" color="white" onClick={() => setJoinPopupOpen(true)}>
-          모임 참여하기
-        </Button>
-        <button className={styles.guestButton} onClick={() => navigate('/place')}>
-          모임장소 추천받기
+
+        <button type="button" className={styles.placeButton} onClick={() => navigate('/place')}>
+          <PinIcon />
+          <span className={styles.placeText}>
+            <span className={styles.placeTitle}>모임장소 추천받기</span>
+            <span className={styles.placeCaption}>회원가입 없이, 친구들 위치로 중간 장소 찾기</span>
+          </span>
+          <span className={styles.chevron} aria-hidden>
+            ›
+          </span>
         </button>
-        <span className={styles.guestCaption}>회원가입 없이 바로 써볼 수 있어요</span>
 
-        {/* 로그인한 사용자에게는 로그인 유도 영역을 보여주지 않는다 */}
-        {!isLogin() && (
-          <>
-            <div className={styles.loginDivider} />
+        <div className={styles.linkDivider} />
 
-            <div className={styles.loginRow}>
-              이미 계정이 있으신가요?
-              <button type="button" className={styles.loginLink} onClick={() => navigate('/login')}>
-                로그인
-              </button>
-            </div>
-          </>
+        <div className={styles.linkRow}>
+          모임에 참여하고 싶나요?
+          <button type="button" className={styles.textLink} onClick={() => setJoinPopupOpen(true)}>
+            참여하기
+          </button>
+        </div>
+
+        {/* 로그인한 사용자에게는 로그인 유도 문구를 보여주지 않는다 */}
+        {!loggedIn && (
+          <div className={styles.linkRow}>
+            이미 계정이 있으신가요?
+            <button type="button" className={styles.textLink} onClick={() => navigate('/login')}>
+              로그인
+            </button>
+          </div>
         )}
       </div>
 
       {isJoinPopupOpen && (
-        <Popup
-          height={300}
-          title="모임 참여하기"
-          subtitle="모임 입장 코드를 입력해 주세요"
+        <JoinMeetingPopup
           onClose={() => setJoinPopupOpen(false)}
-          footer={
-            <span>
-              초대 링크가 없으신가요?
-              <button
-                type="button"
-                className={styles.joinFooterLink}
-                onClick={() => navigate('/chat')}
-              >
-                모임 만들기
-              </button>
-            </span>
-          }
-        >
-          <div className={styles.joinField}>
-            <input
-              className={styles.joinInput}
-              placeholder="입장코드 입력"
-              value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value)}
-              autoFocus
-            />
-            <Button
-              size="l"
-              color="blue"
-              onClick={handleJoin}
-              disabled={!joinCode}
-              style={{ minWidth: 0, width: '100%' }}
-            >
-              참여하기
-            </Button>
-          </div>
-        </Popup>
+          onCreateMeeting={handleCreateMeeting}
+        />
+      )}
+
+      {isLoginGuideOpen && (
+        <ConfirmPopup
+          title="로그인이 필요해요"
+          description="모임은 로그인한 뒤 만들 수 있어요. 로그인 화면으로 이동할까요?"
+          confirmLabel="로그인"
+          onConfirm={() => navigate(LOGIN_FOR_CREATE_PATH)}
+          onClose={() => setLoginGuideOpen(false)}
+        />
       )}
     </PageLayout>
   );

@@ -70,6 +70,8 @@ export const subtitle = style({
   fontWeight: vars.fontWeight.regular,
   fontSize: vars.fontSize.s,
   textAlign: 'center',
+  // 한글 문장이 단어 중간에서 끊기지 않게 한다
+  wordBreak: 'keep-all',
 });
 
 export const content = style({
