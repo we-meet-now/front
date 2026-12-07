@@ -6,7 +6,10 @@ import { AppBar } from '@/ui/appbar/app-bar';
 import { Button } from '@/ui/button/button';
 import { GNB } from '@/ui/gnb/gnb';
 import { PageLayout } from '@/ui/layout/page-layout';
+import { LoginPromptSheet } from '@/ui/login-prompt-sheet/login-prompt-sheet';
 import { cx } from '@/ui/utils';
+
+import { useGuestLoginPrompt } from '../useGuestLoginPrompt';
 
 import * as chatStyles from '../room/page.css';
 import * as styles from './page.css';
@@ -22,6 +25,7 @@ const TABS = [
 export const PollPage = () => {
   const navigate = useNavigate();
   const { roomId } = useParams();
+  const { promptEntry, handleGnbMenuClick, closePrompt, goToLogin } = useGuestLoginPrompt();
   const [places, setPlaces] = useState<PollPlace[]>(pollStore.getPlaces());
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
@@ -73,7 +77,7 @@ export const PollPage = () => {
           </div>
         </>
       }
-      footer={<GNB />}
+      footer={<GNB onMenuClick={handleGnbMenuClick} />}
     >
       <div className={styles.container}>
         <div className={styles.pollCard}>
@@ -141,6 +145,9 @@ export const PollPage = () => {
           </div>
         )}
       </div>
+      {promptEntry && (
+        <LoginPromptSheet entry={promptEntry} onLogin={goToLogin} onClose={closePrompt} />
+      )}
     </PageLayout>
   );
 };

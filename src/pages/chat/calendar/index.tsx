@@ -3,8 +3,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { AppBar } from '@/ui/appbar/app-bar';
 import { GNB } from '@/ui/gnb/gnb';
 import { PageLayout } from '@/ui/layout/page-layout';
+import { LoginPromptSheet } from '@/ui/login-prompt-sheet/login-prompt-sheet';
 import { SharedCalendar } from '@/ui/shared-calendar/shared-calendar';
 import { cx } from '@/ui/utils';
+
+import { useGuestLoginPrompt } from '../useGuestLoginPrompt';
 
 import * as chatStyles from '../room/page.css';
 
@@ -19,6 +22,7 @@ const TABS = [
 export const ChatCalendarPage = () => {
   const navigate = useNavigate();
   const { roomId } = useParams();
+  const { promptEntry, handleGnbMenuClick, closePrompt, goToLogin } = useGuestLoginPrompt();
 
   const handleTabClick = (key: string) => {
     if (key === 'chat') {
@@ -53,9 +57,12 @@ export const ChatCalendarPage = () => {
           </div>
         </>
       }
-      footer={<GNB />}
+      footer={<GNB onMenuClick={handleGnbMenuClick} />}
     >
       <SharedCalendar />
+      {promptEntry && (
+        <LoginPromptSheet entry={promptEntry} onLogin={goToLogin} onClose={closePrompt} />
+      )}
     </PageLayout>
   );
 };

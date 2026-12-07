@@ -126,6 +126,25 @@ export const enterRoom = (body: EnterRoomRequest): Promise<EnterRoomResponse> =>
     auth: true,
   });
 
+export type ChatHistoryResponse = {
+  statusCode: string;
+  data: {
+    loginedUserId?: number;
+    chatList: ChatHistoryItem[] | null;
+  } | null;
+  message: string;
+};
+
+/**
+ * 채팅 내역 조회 (GET, 경로에 `roomId=`가 문자 그대로 들어간다).
+ * enter-room(POST)은 참여자가 아니면 403이라, 참여자로 등록되지 않는 게스트는 이 API로 내역을 받는다.
+ */
+export const getChatHistory = (roomId: number): Promise<ChatHistoryResponse> =>
+  apiClient(`/chat-rooms/roomId=${encodeURIComponent(roomId)}`, {
+    baseUrl: CHAT_URL,
+    auth: true,
+  });
+
 export type NewGuestEntry = {
   session: IssuedGuestSession;
   /** 발급 응답(statusCode 2030). 채팅 내역·loginedUserId는 없다 */

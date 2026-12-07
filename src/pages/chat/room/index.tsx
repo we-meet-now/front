@@ -12,10 +12,13 @@ import { AppBar } from '@/ui/appbar/app-bar';
 import { ConfirmPopup } from '@/ui/confirm-popup/confirm-popup';
 import { GNB } from '@/ui/gnb/gnb';
 import { PageLayout } from '@/ui/layout/page-layout';
+import { LoginPromptSheet } from '@/ui/login-prompt-sheet/login-prompt-sheet';
 import { Toast } from '@/ui/toast/toast';
 import { cx } from '@/ui/utils';
 import { buildInviteLink } from '@/utils/invite-link';
 import { isLogin } from '@/utils/isLogin';
+
+import { useGuestLoginPrompt } from '../useGuestLoginPrompt';
 
 import * as styles from './page.css';
 
@@ -90,11 +93,14 @@ const stompMsgToMessage = (
   me: ChatIdentity,
   sentAt: Date = new Date(),
 ): Message | null => {
-  const time = sentAt.toLocaleTimeString('ko-KR', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  // 내역 조회 응답에 inpDate가 빠져 있을 수 있어, 읽을 수 없는 시각은 비워 둔다
+  const time = Number.isNaN(sentAt.getTime())
+    ? ''
+    : sentAt.toLocaleTimeString('ko-KR', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      });
 
   const userId = getSenderName(stomp);
 
@@ -158,6 +164,8 @@ export const ChatRoomPage = () => {
   const [isLeaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const leaveMutation = useLeaveChatRoomMutation();
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { promptEntry, guardLeave, handleGnbMenuClick, closePrompt, goToLogin } =
+    useGuestLoginPrompt();
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -182,14 +190,26 @@ export const ChatRoomPage = () => {
     }
     if (!enterData) return;
 
+    // 게스트는 서버 내역(GET 조회)을 받지 못하면 chatList가 없다.
+    // 상단 탭(AI 매니저·캘린더 등)을 다녀온 경우처럼 같은 방의 대화가 남아 있으면 비우지 않고 이어서 보여준다
+    const isGuestWithoutHistory = !isLogin() && enterData.chatList == null;
+    if (
+      isGuestWithoutHistory &&
+      chatStore.getRoomId() === chatRoomId &&
+      chatStore.getMessages().length > 0
+    ) {
+      return;
+    }
+
     const me = getMyIdentity(enterData, guestUsername);
     chatStore.setMessages(
       (enterData.chatList ?? [])
         // 실시간 메시지 id(양수)와 겹치지 않도록 지난 대화는 음수 id를 쓴다
         .map((chat, index) => stompMsgToMessage(chat, -(index + 1), me, new Date(chat.inpDate)))
         .filter((msg): msg is Message => msg !== null),
+      chatRoomId,
     );
-  }, [enterData, enterRoomQuery.isError, enterRoomQuery.error, guestUsername]);
+  }, [enterData, enterRoomQuery.isError, enterRoomQuery.error, guestUsername, chatRoomId]);
 
   useEffect(() => {
     return chatStore.subscribe(() => {
@@ -288,8 +308,12 @@ export const ChatRoomPage = () => {
             title={roomName}
             subTitle={isConnected ? '6명 참여 중 · 연결됨' : '6명 참여 중 · 오프라인'}
             showBackButton
-            // 회원은 채팅 목록으로 돌아간다. 탭 이동·모임 생성 단계가 히스토리에 쌓여 있어 -1로는 엉뚱한 화면이 나온다
-            onBackClick={() => (isLogin() ? navigate('/chat') : navigate(-1))}
+            // 회원은 채팅 목록으로 돌아간다. 탭 이동·모임 생성 단계가 히스토리에 쌓여 있어 -1로는 엉뚱한 화면이 나온다.
+            // 게스트는 나가면 대화를 이어갈 수 없으므로 로그인 유도 바텀시트를 띄운다
+            onBackClick={() => {
+              if (guardLeave('back')) return;
+              navigate('/chat');
+            }}
             rightSlot={
               <div className={styles.headerIcons}>
                 <button className={styles.headerIconButton}>🔍</button>
@@ -335,7 +359,7 @@ export const ChatRoomPage = () => {
               ↑
             </button>
           </div>
-          <GNB />
+          <GNB onMenuClick={handleGnbMenuClick} />
         </>
       }
     >
@@ -427,6 +451,10 @@ export const ChatRoomPage = () => {
       )}
 
       {toastMessage && <Toast title={toastMessage} onClose={() => setToastMessage(null)} />}
+
+      {promptEntry && (
+        <LoginPromptSheet entry={promptEntry} onLogin={goToLogin} onClose={closePrompt} />
+      )}
     </PageLayout>
   );
 };

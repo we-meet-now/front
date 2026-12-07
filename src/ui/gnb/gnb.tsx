@@ -16,13 +16,20 @@ const MENUS = [
   { key: 'chat', label: '채팅', Icon: ChatIcon },
   { key: 'gallery', label: '갤러리', Icon: GalleryIcon },
   { key: 'mypage', label: '마이', Icon: MypageIcon },
-];
+] as const;
+
+export type GnbMenuKey = (typeof MENUS)[number]['key'];
+
+type GNBProps = {
+  /** 넘기면 탭 이동을 화면이 직접 처리한다 (예: 게스트가 채팅방을 벗어나기 전에 로그인 유도) */
+  onMenuClick?: (key: GnbMenuKey) => void;
+};
 
 /**
  * 메인 탭은 특정 모임에 속하지 않으므로 roomId 없이 이동한다.
  * (마이페이지처럼 roomId가 없는 화면에서도 GNB가 /meeting/undefined로 가지 않도록)
  */
-export const GNB = () => {
+export const GNB = ({ onMenuClick }: GNBProps = {}) => {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -38,7 +45,7 @@ export const GNB = () => {
           <div
             key={menu.key}
             className={cx(styles.item, isActive && styles.activeItem)}
-            onClick={() => navigate(`/${menu.key}`)}
+            onClick={() => (onMenuClick ? onMenuClick(menu.key) : navigate(`/${menu.key}`))}
           >
             <menu.Icon className={styles.icon} />
             <div className={styles.label}>{menu.label}</div>
