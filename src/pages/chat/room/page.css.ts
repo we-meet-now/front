@@ -1,4 +1,4 @@
-import { style } from '@vanilla-extract/css';
+import { keyframes, style } from '@vanilla-extract/css';
 
 import { vars } from '@/ui/theme.css';
 
@@ -205,6 +205,8 @@ export const messageImage = style({
 
 /* ── 입력창 ── */
 export const inputArea = style({
+  // '맨 아래로' 버튼을 입력창 바로 위에 띄우는 기준
+  position: 'relative',
   display: 'flex',
   alignItems: 'center',
   gap: 8,
@@ -310,4 +312,45 @@ export const headerIconButton = style({
       backgroundColor: vars.color.grey100,
     },
   },
+});
+
+/* ── 맨 아래로 이동 ── */
+export const chatEnd = style({
+  position: 'relative',
+  flexShrink: 0,
+});
+
+/** 바닥에서 이 높이 안쪽이 보이면 맨 아래에 있는 것으로 본다 */
+export const bottomZone = style({
+  position: 'absolute',
+  left: 0,
+  right: 0,
+  bottom: 0,
+  height: 120,
+  pointerEvents: 'none',
+});
+
+const fadeIn = keyframes({
+  from: { opacity: 0, transform: 'translateY(6px)' },
+  to: { opacity: 1, transform: 'translateY(0)' },
+});
+
+export const scrollToBottomButton = style({
+  position: 'absolute',
+  right: 16,
+  bottom: 'calc(100% + 12px)',
+  zIndex: 1,
+  width: 40,
+  height: 40,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 0,
+  border: `1px solid ${vars.color.grey200}`,
+  borderRadius: '50%',
+  backgroundColor: vars.color.white,
+  color: vars.color.grey700,
+  boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+  cursor: 'pointer',
+  animation: `${fadeIn} 0.15s ease`,
 });

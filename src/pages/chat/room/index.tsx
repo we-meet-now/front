@@ -17,6 +17,7 @@ import { Toast } from '@/ui/toast/toast';
 import { cx } from '@/ui/utils';
 import { buildInviteLink } from '@/utils/invite-link';
 import { isLogin } from '@/utils/isLogin';
+import { clearEnterAnnounced, hasAnnouncedEnter, markEnterAnnounced } from '@/utils/room-entry';
 
 import { useGuestLoginPrompt } from '../useGuestLoginPrompt';
 
@@ -46,6 +47,42 @@ const getAvatarColor = (name: string) =>
 /** 보낸 사람 구분. 예전 게스트 메시지는 userId 없이 uuId만 있어서 uuId를 먼저 본다 */
 const getSenderKey = (stomp: Pick<StompMessage, 'userId' | 'uuId'>) =>
   stomp.uuId ?? String(stomp.userId);
+
+/**
+ * 입장·퇴장 순서대로 지금 방에 있는 사람을 따라가며, 이미 입장해 있는 사람의 ENTER는 중복으로 본다.
+ * 예전에는 연결할 때마다 ENTER를 보내 서버 내역에 같은 사람의 입장 메시지가 여러 번 쌓여 있다.
+ * 퇴장(LEAVE) 뒤 다시 들어온 ENTER는 중복이 아니다.
+ */
+const isRepeatedEnter = (
+  stomp: Pick<StompMessage, 'userId' | 'uuId' | 'chatType'>,
+  presentSenders: Set<string>,
+) => {
+  const key = getSenderKey(stomp);
+  if (stomp.chatType === 'ENTER') {
+    if (presentSenders.has(key)) return true;
+    presentSenders.add(key);
+    return false;
+  }
+  if (stomp.chatType === 'LEAVE') presentSenders.delete(key);
+  return false;
+};
+
+/**
+ * 이 방에 이미 입장해 있는지. 서버 내역에 내 입장·퇴장 기록이 있으면 마지막 기록을 따르고,
+ * 내역을 받지 못하는 게스트 등은 이 브라우저에 남긴 입장 기록으로 판단한다.
+ */
+const hasEnteredBefore = (
+  roomId: number,
+  userId: number | null,
+  chatList: EnterRoomResponse['chatList'],
+) => {
+  if (userId == null) return false;
+  const lastPresence = (chatList ?? [])
+    .filter((chat) => chat.chatType !== 'CHAT' && Number(chat.userId) === userId)
+    .at(-1);
+  if (lastPresence) return lastPresence.chatType === 'ENTER';
+  return hasAnnouncedEnter(roomId, userId);
+};
 
 /** 화면에 보여줄 보낸 사람 이름. 서버가 username을 주지 않으면 식별자로 대신한다 */
 const getSenderName = (stomp: Pick<StompMessage, 'userId' | 'uuId' | 'username'>) =>
@@ -169,6 +206,9 @@ export const ChatRoomPage = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
   const chatEndRef = useRef<HTMLDivElement>(null);
+  // 맨 아래 근처가 화면에 보이는지. 위로 올려 보고 있을 때만 '맨 아래로' 버튼을 띄운다
+  const bottomZoneRef = useRef<HTMLDivElement>(null);
+  const [isNearBottom, setIsNearBottom] = useState(true);
   const nextIdRef = useRef(300);
 
   const {
@@ -178,7 +218,15 @@ export const ChatRoomPage = () => {
   } = useStompChat({
     roomId: chatRoomId,
     enabled: enterRoomQuery.isSuccess && isGuestUsernameSettled,
+    // 처음 입장할 때만 "OO님이 입장하셨습니다"를 남긴다 (탭 이동·재연결마다 쌓이지 않도록)
+    shouldAnnounceEnter: () =>
+      !hasEnteredBefore(chatRoomId, myIdentityUserId, enterData?.chatList ?? null),
+    onEnterAnnounced: () => {
+      if (myIdentityUserId != null) markEnterAnnounced(chatRoomId, myIdentityUserId);
+    },
   });
+  // 지금 방에 입장해 있는 사람. 실시간으로 들어온 ENTER가 중복인지 판단한다
+  const presentSendersRef = useRef<Set<string>>(new Set());
 
   // 입장 응답의 지난 대화로 store를 채운다
   useEffect(() => {
@@ -202,8 +250,11 @@ export const ChatRoomPage = () => {
     }
 
     const me = getMyIdentity(enterData, guestUsername);
+    const presentSenders = new Set<string>();
+    presentSendersRef.current = presentSenders;
     chatStore.setMessages(
       (enterData.chatList ?? [])
+        .filter((chat) => !isRepeatedEnter(chat, presentSenders))
         // 실시간 메시지 id(양수)와 겹치지 않도록 지난 대화는 음수 id를 쓴다
         .map((chat, index) => stompMsgToMessage(chat, -(index + 1), me, new Date(chat.inpDate)))
         .filter((msg): msg is Message => msg !== null),
@@ -221,6 +272,7 @@ export const ChatRoomPage = () => {
   useEffect(() => {
     if (stompMessages.length === 0) return;
     const latest = stompMessages[stompMessages.length - 1];
+    if (isRepeatedEnter(latest, presentSendersRef.current)) return;
     const me = { userId: myIdentityUserId, username: myIdentityUsername };
     if (latest.chatType === 'CHAT' && isMyMessage(latest, me)) return;
     const msg = stompMsgToMessage(latest, nextIdRef.current++, me);
@@ -230,6 +282,19 @@ export const ChatRoomPage = () => {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  // 어느 요소가 스크롤되든 실제로 보이는지로 판단하도록 IntersectionObserver를 쓴다
+  useEffect(() => {
+    const zone = bottomZoneRef.current;
+    if (!zone) return;
+    const observer = new IntersectionObserver(([entry]) => setIsNearBottom(entry.isIntersecting));
+    observer.observe(zone);
+    return () => observer.disconnect();
+  }, []);
+
+  const scrollToBottom = () => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  };
 
   const handleSend = () => {
     const text = inputValue.trim();
@@ -287,8 +352,12 @@ export const ChatRoomPage = () => {
   const handleLeave = () => {
     if (leaveMutation.isPending) return;
     leaveMutation.mutate(chatRoomId, {
-      // 나간 방으로 뒤로가기 하지 않도록 히스토리를 교체한다. 게스트는 돌아갈 목록이 없어 첫 화면으로 보낸다
-      onSuccess: () => navigate(isLogin() ? '/chat' : '/', { replace: true }),
+      onSuccess: () => {
+        // 나갔다가 초대 링크로 다시 들어오면 입장 메시지를 다시 남기도록 입장 기록을 지운다
+        if (myIdentityUserId != null) clearEnterAnnounced(chatRoomId, myIdentityUserId);
+        // 나간 방으로 뒤로가기 하지 않도록 히스토리를 교체한다. 게스트는 돌아갈 목록이 없어 첫 화면으로 보낸다
+        navigate(isLogin() ? '/chat' : '/', { replace: true });
+      },
     });
   };
 
@@ -347,6 +416,24 @@ export const ChatRoomPage = () => {
         /* ── 메시지 입력창 ── */
         <>
           <div className={styles.inputArea}>
+            {!isNearBottom && (
+              <button
+                type="button"
+                className={styles.scrollToBottomButton}
+                aria-label="맨 아래로 이동"
+                onClick={scrollToBottom}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M6 9l6 6 6-6"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            )}
             <button className={styles.attachButton}>＋</button>
             <input
               className={styles.input}
@@ -410,7 +497,10 @@ export const ChatRoomPage = () => {
             </div>
           );
         })}
-        <div ref={chatEndRef} />
+        <div ref={chatEndRef} className={styles.chatEnd}>
+          {/* 맨 아래에서 조금 올라간 정도는 아직 바닥으로 본다 */}
+          <div ref={bottomZoneRef} className={styles.bottomZone} />
+        </div>
       </div>
 
       {isMenuOpen && (
