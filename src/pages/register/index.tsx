@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { startMemberSession } from '@/api/auth/guest-session';
 import {
   useCheckEmailDuplicateMutation,
   useJoinMutation,
+  useLoginMutation,
   useSendEmailMutation,
   useVerifyEmailMutation,
 } from '@/api/query/auth';
@@ -15,6 +17,7 @@ import { Spacer } from '@/ui/spacer/spacer';
 import { TermsAgreement, type TermsItem } from '@/ui/terms-agreement/terms-agreement';
 import { isRequiredTermsAgreed } from '@/ui/terms-agreement/utils';
 import { formatPhoneNumber } from '@/utils/formatPhoneNumber';
+import { getSafeRedirect } from '@/utils/invite-link';
 
 import locationTerms from './terms/location.md?raw';
 import marketingTerms from './terms/marketing.md?raw';
@@ -63,7 +66,11 @@ const TERMS_ITEMS: TermsItem[] = [
 
 export const RegisterPage = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // 로그인 유도(채팅방 등)에서 넘어온 경우 가입 후 돌아갈 화면. 외부 주소는 허용하지 않는다
+  const redirectPath = getSafeRedirect(searchParams.get('redirect'));
   const joinMutation = useJoinMutation();
+  const loginMutation = useLoginMutation();
   const checkEmailDuplicateMutation = useCheckEmailDuplicateMutation();
   const sendEmailMutation = useSendEmailMutation();
   const verifyEmailMutation = useVerifyEmailMutation();
@@ -89,7 +96,8 @@ export const RegisterPage = () => {
     password.length >= 6 &&
     !passwordMismatch &&
     isRequiredTermsAgreed(TERMS_ITEMS, agreedTermIds) &&
-    !joinMutation.isPending;
+    !joinMutation.isPending &&
+    !loginMutation.isPending;
 
   const handleSubmit = () => {
     setPasswordConfirmTouched(true);
@@ -103,7 +111,26 @@ export const RegisterPage = () => {
         phoneNumber: phoneNumber.replace(/-/g, ''),
       },
       {
-        onSuccess: () => navigate('/onboarding/complete'),
+        onSuccess: () => {
+          if (!redirectPath) {
+            navigate('/onboarding/complete');
+            return;
+          }
+          // 가입 API는 토큰을 주지 않으므로, 돌아갈 화면이 있으면 같은 계정으로 바로 로그인해 그 화면으로 보낸다.
+          // 가입 폼으로 뒤로가기 하지 않도록 히스토리를 교체한다
+          loginMutation.mutate(
+            { email, password },
+            {
+              onSuccess: ({ data }) => {
+                startMemberSession(data.accessToken, data.refreshToken);
+                navigate(redirectPath, { replace: true });
+              },
+              // 가입은 끝났으므로 자동 로그인만 실패하면 로그인 화면에서 이어 가게 한다
+              onError: () =>
+                navigate(`/login?redirect=${encodeURIComponent(redirectPath)}`, { replace: true }),
+            },
+          );
+        },
       },
     );
   };
@@ -352,7 +379,7 @@ export const RegisterPage = () => {
 
         <Spacer size={28} />
         <Button onClick={handleSubmit} disabled={!canSubmit}>
-          {joinMutation.isPending ? '가입 중...' : '회원가입'}
+          {joinMutation.isPending || loginMutation.isPending ? '가입 중...' : '회원가입'}
         </Button>
       </div>
     </PageLayout>

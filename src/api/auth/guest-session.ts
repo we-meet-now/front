@@ -1,4 +1,5 @@
 import {
+  LOCAL_STORAGE,
   clearGuestSession,
   getStoredGuestRefreshToken,
   getStoredGuestToken,
@@ -144,4 +145,14 @@ export const revokeGuestSession = async () => {
   clearGuestSession();
   if (!refreshToken) return;
   await postGuestSession('/revoke', refreshToken).catch(() => undefined);
+};
+
+/**
+ * 로그인(또는 가입 직후 자동 로그인) 성공 시 회원 토큰을 저장한다.
+ * 회원으로 바뀌면 게스트 세션은 더 쓰지 않으므로 서버에서도 폐기한다 (실패해도 로그인은 진행)
+ */
+export const startMemberSession = (accessToken: string, refreshToken: string) => {
+  localStorage.setItem(LOCAL_STORAGE.ACCESS_TOKEN, accessToken);
+  localStorage.setItem(LOCAL_STORAGE.REFRESH_TOKEN, refreshToken);
+  void revokeGuestSession();
 };

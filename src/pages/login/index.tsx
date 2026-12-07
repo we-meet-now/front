@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
-import { revokeGuestSession } from '@/api/auth/guest-session';
+import { startMemberSession } from '@/api/auth/guest-session';
 import { useLoginMutation } from '@/api/query/auth';
 import { AppBar } from '@/ui/appbar/app-bar';
 import { Button } from '@/ui/button/button';
 import { PageLayout } from '@/ui/layout/page-layout';
 import { Spacer } from '@/ui/spacer/spacer';
 import { getSafeRedirect } from '@/utils/invite-link';
-import { LOCAL_STORAGE, isLogin } from '@/utils/isLogin';
+import { isLogin } from '@/utils/isLogin';
 
 import * as styles from './page.css';
 
@@ -23,7 +23,8 @@ export const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  const redirectPath = getSafeRedirect(searchParams.get('redirect')) ?? MAIN_PATH;
+  const safeRedirect = getSafeRedirect(searchParams.get('redirect'));
+  const redirectPath = safeRedirect ?? MAIN_PATH;
   const canSubmit = !!email && !!password && !loginMutation.isPending;
 
   const handleLogin = () => {
@@ -32,10 +33,7 @@ export const LoginPage = () => {
       { email, password },
       {
         onSuccess: ({ data }) => {
-          localStorage.setItem(LOCAL_STORAGE.ACCESS_TOKEN, data.accessToken);
-          localStorage.setItem(LOCAL_STORAGE.REFRESH_TOKEN, data.refreshToken);
-          // 회원으로 바뀌면 게스트 세션은 더 쓰지 않으므로 서버에서도 폐기한다 (실패해도 로그인은 진행)
-          void revokeGuestSession();
+          startMemberSession(data.accessToken, data.refreshToken);
           // 뒤로가기로 로그인 폼에 다시 돌아오지 않도록 히스토리를 교체한다
           navigate(redirectPath, { replace: true });
         },
@@ -98,7 +96,17 @@ export const LoginPage = () => {
         {/* Signup */}
         <div className={styles.signupText}>
           아직 계정이 없으신가요?
-          <button className={styles.signupButton} onClick={() => navigate('/register')}>
+          <button
+            className={styles.signupButton}
+            // 채팅방 등에서 넘어왔으면 가입 후에도 그 화면으로 돌아가도록 redirect를 넘긴다
+            onClick={() =>
+              navigate(
+                safeRedirect
+                  ? `/register?redirect=${encodeURIComponent(safeRedirect)}`
+                  : '/register',
+              )
+            }
+          >
             회원가입
           </button>
         </div>
