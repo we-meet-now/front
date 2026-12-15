@@ -24,6 +24,7 @@ export const GNB = () => {
   const { roomId } = useParams();
 
   const currentPath = location.pathname;
+  const isChatRoomRoute = currentPath.startsWith('/room/');
 
   const handleNavigate = (key: string) => {
     if (key === 'mypage') {
@@ -36,7 +37,9 @@ export const GNB = () => {
   return (
     <nav className={styles.container}>
       {MENUS.map((menu) => {
-        const isActive = currentPath.includes(`/${menu.key}`);
+        const isActive = isChatRoomRoute
+          ? menu.key === 'chat'
+          : currentPath.includes(`/${menu.key}`);
 
         return (
           <div

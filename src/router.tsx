@@ -54,6 +54,7 @@ export const Router = () => {
         {/* 비로그인 모임장소 추천 */}
         <Route path="place" element={<GuestPlaceEntryPage />} />
         <Route path="place/share" element={<GuestSharePage />} />
+        <Route path="place/share/:craftId" element={<GuestSharePage />} />
         <Route path="place/status" element={<GuestStatusPage />} />
         <Route path="place/result" element={<GuestResultPage />} />
         <Route path="place/share-complete" element={<GuestShareCompletePage />} />

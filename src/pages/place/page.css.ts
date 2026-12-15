@@ -381,6 +381,271 @@ export const mapEmptyText = style({
   lineHeight: 1.5,
 });
 
+export const mapExpandButton = style({
+  position: 'absolute',
+  right: 12,
+  bottom: 12,
+  width: 40,
+  height: 40,
+  border: 'none',
+  borderRadius: '50%',
+  backgroundColor: vars.color.white,
+  color: vars.color.grey900,
+  fontSize: 24,
+  lineHeight: 1,
+  boxShadow: '0 4px 12px rgba(15, 23, 42, 0.18)',
+  cursor: 'pointer',
+  zIndex: 4,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  selectors: {
+    '&:active': {
+      transform: 'scale(0.94)',
+    },
+  },
+});
+
+export const mapControlSvg = style({
+  width: 26,
+  height: 26,
+  display: 'block',
+});
+
+export const mapControlSvgCollapse = style({
+  transform: 'rotateY(180deg)',
+});
+
+export const mapControlLine = style({
+  fill: 'none',
+  stroke: vars.color.grey900,
+  strokeWidth: 2,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+});
+
+export const mapControlHead = style({
+  fill: 'none',
+  stroke: vars.color.grey900,
+  strokeWidth: 2,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+});
+
+export const expandedMapOverlay = style({
+  position: 'fixed',
+  inset: 0,
+  zIndex: 100,
+  display: 'flex',
+  flexDirection: 'column',
+  backgroundColor: vars.color.white,
+});
+
+export const expandedMapHeader = style({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 12,
+  padding: '18px 20px 14px',
+  borderBottom: `1px solid ${vars.color.grey100}`,
+});
+
+export const expandedMapTitle = style({
+  fontSize: vars.fontSize.l,
+  fontWeight: vars.fontWeight.bold,
+  color: vars.color.grey900,
+});
+
+export const expandedMapSubtitle = style({
+  marginTop: 4,
+  fontSize: vars.fontSize.xs,
+  color: vars.color.grey500,
+});
+
+export const expandedMapLegend = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 5,
+  flexShrink: 0,
+  fontSize: vars.fontSize.xxs,
+  color: vars.color.grey600,
+});
+
+export const expandedMapLegendDot = style({
+  width: 9,
+  height: 9,
+  borderRadius: '50%',
+  backgroundColor: vars.color.blue500,
+  boxShadow: '0 0 0 3px rgba(59,130,246,0.16)',
+});
+
+export const expandedMapCanvas = style({
+  position: 'relative',
+  flex: 1,
+  minHeight: 0,
+  backgroundColor: '#F3F6FA',
+});
+
+export const expandedMapHost = style({
+  position: 'absolute',
+  inset: 0,
+});
+
+export const mapSearchBox = style({
+  position: 'absolute',
+  top: 16,
+  left: 16,
+  right: 16,
+  zIndex: 4,
+  display: 'flex',
+  gap: 8,
+  padding: 6,
+  borderRadius: 12,
+  backgroundColor: vars.color.white,
+  boxShadow: '0 4px 14px rgba(15, 23, 42, 0.18)',
+});
+
+export const mapSearchInput = style({
+  minWidth: 0,
+  flex: 1,
+  height: 36,
+  padding: '0 10px',
+  border: 'none',
+  outline: 'none',
+  color: vars.color.grey900,
+  fontSize: vars.fontSize.s,
+});
+
+export const mapSearchSubmit = style({
+  height: 36,
+  padding: '0 14px',
+  border: 'none',
+  borderRadius: 8,
+  backgroundColor: vars.color.blue500,
+  color: vars.color.white,
+  fontSize: vars.fontSize.xs,
+  fontWeight: vars.fontWeight.bold,
+  cursor: 'pointer',
+});
+
+export const mapSearchResults = style({
+  position: 'absolute',
+  top: 72,
+  left: 16,
+  right: 16,
+  zIndex: 4,
+  display: 'flex',
+  flexDirection: 'column',
+  overflow: 'hidden',
+  borderRadius: 10,
+  backgroundColor: vars.color.white,
+  boxShadow: '0 4px 14px rgba(15, 23, 42, 0.16)',
+});
+
+export const mapSearchResultButton = style({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: 3,
+  width: '100%',
+  padding: '10px 14px',
+  border: 'none',
+  borderBottom: `1px solid ${vars.color.grey100}`,
+  backgroundColor: vars.color.white,
+  color: vars.color.grey900,
+  textAlign: 'left',
+  cursor: 'pointer',
+  selectors: {
+    '&:last-child': {
+      borderBottom: 'none',
+    },
+    '&:hover': {
+      backgroundColor: vars.color.grey100,
+    },
+  },
+});
+
+export const mapSearchResultTitle = style({
+  fontSize: vars.fontSize.xs,
+});
+
+export const mapSearchResultAddress = style({
+  overflow: 'hidden',
+  width: '100%',
+  color: vars.color.grey500,
+  fontSize: vars.fontSize.xxs,
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+});
+
+export const mapSearchMessage = style({
+  position: 'absolute',
+  top: 72,
+  left: 16,
+  right: 16,
+  zIndex: 4,
+  padding: '12px 14px',
+  borderRadius: 10,
+  backgroundColor: vars.color.white,
+  color: vars.color.grey600,
+  fontSize: vars.fontSize.xs,
+  boxShadow: '0 4px 14px rgba(15, 23, 42, 0.16)',
+});
+
+export const expandedMapMemberList = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  flexWrap: 'wrap',
+  padding: '12px 20px 18px',
+  borderTop: `1px solid ${vars.color.grey100}`,
+});
+
+export const expandedMapMember = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 5,
+  fontSize: vars.fontSize.xxs,
+  color: vars.color.grey700,
+});
+
+export const expandedMapMemberNumber = style({
+  width: 20,
+  height: 20,
+  borderRadius: '50%',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  color: vars.color.white,
+  fontSize: 10,
+  fontWeight: vars.fontWeight.bold,
+});
+
+export const mapCollapseButton = style({
+  position: 'absolute',
+  right: 20,
+  bottom: 74,
+  width: 46,
+  height: 46,
+  border: 'none',
+  borderRadius: '50%',
+  backgroundColor: vars.color.white,
+  color: vars.color.grey900,
+  fontSize: 28,
+  lineHeight: 1,
+  boxShadow: '0 4px 14px rgba(15, 23, 42, 0.22)',
+  cursor: 'pointer',
+  zIndex: 5,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  selectors: {
+    '&:active': {
+      transform: 'scale(0.94)',
+    },
+  },
+});
+
 export const mapNumberedPin = style({
   position: 'absolute',
   width: 24,
@@ -426,18 +691,59 @@ export const avatar = style({
 
 export const memberInfo = style({
   flex: 1,
+  minWidth: 0,
 });
 
 export const memberName = style({
   fontSize: vars.fontSize.m,
   fontWeight: vars.fontWeight.medium,
   color: vars.color.grey900,
+  display: 'flex',
+  alignItems: 'center',
+  gap: 5,
+});
+
+export const nicknameEditButton = style({
+  padding: 0,
+  border: 'none',
+  background: 'none',
+  color: vars.color.grey400,
+  fontSize: 15,
+  lineHeight: 1,
+  transform: 'rotateY(180deg)',
+  cursor: 'pointer',
+  selectors: {
+    '&:hover': {
+      color: vars.color.grey600,
+    },
+  },
 });
 
 export const memberSub = style({
   fontSize: vars.fontSize.xs,
   color: vars.color.grey500,
   marginTop: 2,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+});
+
+export const memberActionButton = style({
+  height: 32,
+  padding: '0 12px',
+  border: 'none',
+  borderRadius: 16,
+  backgroundColor: vars.color.blue500,
+  color: vars.color.white,
+  fontSize: vars.fontSize.xxs,
+  fontWeight: vars.fontWeight.medium,
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
+  selectors: {
+    '&:hover': {
+      backgroundColor: vars.color.blue600,
+    },
+  },
 });
 
 export const chipRow = style({
@@ -845,6 +1151,54 @@ export const nickChipActive = style({
   backgroundColor: vars.color.blue50,
   borderColor: vars.color.blue500,
   color: vars.color.blue600,
+});
+
+export const nicknameInput = style({
+  width: '100%',
+  height: 46,
+  boxSizing: 'border-box',
+  border: `1px solid ${vars.color.grey200}`,
+  borderRadius: 10,
+  padding: '0 14px',
+  backgroundColor: vars.color.grey100,
+  color: vars.color.grey900,
+  fontSize: vars.fontSize.m,
+  outline: 'none',
+  selectors: {
+    '&:focus': {
+      borderColor: vars.color.blue400,
+      backgroundColor: vars.color.white,
+    },
+    '&::placeholder': {
+      color: vars.color.grey400,
+    },
+  },
+});
+
+export const nicknameRefreshChip = style({
+  height: 34,
+  padding: '0 14px',
+  border: `1px solid ${vars.color.grey200}`,
+  borderRadius: 18,
+  backgroundColor: vars.color.blue500,
+  borderColor: vars.color.blue500,
+  color: vars.color.white,
+  fontSize: vars.fontSize.xs,
+  fontWeight: vars.fontWeight.medium,
+  cursor: 'pointer',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  selectors: {
+    '&:hover': {
+      backgroundColor: vars.color.blue600,
+      borderColor: vars.color.blue600,
+    },
+    '&:disabled': {
+      opacity: 0.5,
+      cursor: 'not-allowed',
+    },
+  },
 });
 
 export const stepIndicator = style({

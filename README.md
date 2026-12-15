@@ -111,6 +111,16 @@ VITE_KAKAO_JS_KEY=<카카오 JavaScript 키>
 npm run dev
 ```
 
+Windows 전용 환경변수를 사용하려면 프로젝트 루트에 `.env.windows`를 만들고 다음과 같이 실행합니다.
+이 옵션을 사용하면 `.env`와 `.env.local` 등 다른 Vite 환경 파일은 읽지 않습니다.
+
+```powershell
+npm run dev -- --windows
+npm run build -- --windows
+```
+
+`npm run dev --windows`와 `npm run build --windows`도 사용할 수 있지만, 최신 npm에서는 알 수 없는 옵션이라는 경고가 표시될 수 있습니다. 옵션을 생략하면 기존 Vite 환경 파일 로딩 방식이 유지됩니다. `.env.windows`는 Git에서 제외됩니다.
+
 브라우저에서 [http://localhost:5173](http://localhost:5173)을 엽니다. 포트 5173은 고정되어 있어 이미 사용 중이면 기존 프로세스를 종료한 뒤 다시 실행하세요.
 
 ### 빌드 및 코드 검사
@@ -127,3 +137,22 @@ npm run lint
 - `npm ci`에서 `EPERM` 또는 `Access is denied`가 발생하면 현재 Windows 계정에 프로젝트 폴더 쓰기 권한이 있는지 확인하세요. 쓰기 권한이 있는 사용자 폴더 아래로 저장소를 복사하거나 다시 clone한 후 재시도합니다.
 - 브라우저 콘솔에 `환경변수 ...가 비어 있습니다`가 표시되면 `.env.local`의 값과 변수 이름을 확인하고 개발 서버를 재시작하세요.
 - 포트 5173을 사용할 수 없다는 오류가 나면 해당 포트를 쓰는 프로세스를 종료한 후 다시 실행하세요.
+
+
+### 백엔드 개발자 로컬(windows) 수행 가이드
+
+#### .env.windows
+```
+VITE_BASE_URL={{.env참조}}
+VITE_AUTH_URL=http://localhost:6112
+VITE_WS_URL=http://localhost:6113/message/ws-chat
+VITE_CHAT_URL=http://localhost:6113
+VITE_AI_URL=http://localhost:7111
+
+VITE_KAKAO_JS_KEY={{.env참조}}
+```
+
+```powershell
+npm run dev -- --windows
+npm run build -- --windows
+```

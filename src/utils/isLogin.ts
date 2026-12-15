@@ -7,7 +7,11 @@ export const LOCAL_STORAGE = {
 };
 
 /** 게스트 토큰은 회원 전용 화면(PrivateRoute)을 열면 안 되므로 accessToken과 키를 분리한다 */
-export const isLogin = () => localStorage.getItem(LOCAL_STORAGE.ACCESS_TOKEN);
+export const isLogin = () => {
+  const token = localStorage.getItem(LOCAL_STORAGE.ACCESS_TOKEN);
+  if (!token || isTokenExpired(token)) return null;
+  return token;
+};
 
 /**
  * 만료 여부만 보려고 payload를 읽는다. 서명 검증은 서버 몫이라 여기서 판단하는 값은 신뢰하지 않는다.
@@ -53,4 +57,5 @@ export const saveGuestUsername = (username: string) => {
   localStorage.setItem(LOCAL_STORAGE.GUEST_USERNAME, username);
 };
 
-export const getAuthToken = () => isLogin() ?? getStoredGuestToken();
+/** 만료·빈 회원 토큰이 남아 있어도 유효한 게스트 토큰을 선택해 공개 플로우가 401로 막히지 않게 한다. */
+export const getAuthToken = () => isLogin() || getStoredGuestToken();

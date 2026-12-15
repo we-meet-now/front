@@ -55,17 +55,10 @@ export const avatarGroup = style({
   flexShrink: 0,
 });
 
-export const avatarCircle = style({
+export const avatarImage = style({
   position: 'absolute',
-  width: '28px',
-  height: '28px',
   borderRadius: '50%',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  color: vars.color.white,
-  fontSize: '11px',
-  fontWeight: vars.fontWeight.bold,
+  objectFit: 'cover',
   border: `2px solid ${vars.color.white}`,
   boxSizing: 'border-box',
 });
@@ -76,11 +69,27 @@ export const chatInfo = style({
   minWidth: 0,
 });
 
+export const chatNameRow = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: 6,
+  marginBottom: 4,
+  minWidth: 0,
+});
+
 export const chatName = style({
   fontSize: vars.fontSize.m,
   fontWeight: vars.fontWeight.bold,
   color: vars.color.grey900,
-  marginBottom: 4,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+});
+
+export const chatParticipantCount = style({
+  flexShrink: 0,
+  fontSize: vars.fontSize.xs,
+  color: vars.color.grey500,
 });
 
 export const chatPreview = style({
@@ -107,6 +116,28 @@ export const chatTime = style({
   fontSize: '11px',
   color: vars.color.grey400,
   flexShrink: 0,
-  alignSelf: 'flex-start',
-  marginTop: 2,
+});
+
+export const chatMeta = style({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-end',
+  justifyContent: 'center',
+  gap: 6,
+  flexShrink: 0,
+});
+
+export const unreadCount = style({
+  minWidth: 18,
+  height: 18,
+  padding: '0 5px',
+  borderRadius: 9,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  boxSizing: 'border-box',
+  backgroundColor: vars.color.blue500,
+  color: vars.color.white,
+  fontSize: '10px',
+  fontWeight: vars.fontWeight.bold,
 });

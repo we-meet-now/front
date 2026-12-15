@@ -12,6 +12,7 @@ export const GUEST_KEYS = {
   selectedPlaces: 'guest_selected_places',
   nickname: 'guest_nickname',
   departure: 'guest_departure',
+  craftId: 'guest_craft_id',
 } as const;
 
 export type DeparturePoint = {
@@ -82,3 +83,10 @@ export const saveGuestProfile = ({
   sessionStorage.setItem(GUEST_KEYS.nickname, nickname.trim());
   sessionStorage.setItem(GUEST_KEYS.departure, departure.trim());
 };
+
+export const saveGuestNickname = (nickname: string) =>
+  sessionStorage.setItem(GUEST_KEYS.nickname, nickname.trim());
+
+export const loadCraftId = () => sessionStorage.getItem(GUEST_KEYS.craftId) ?? '';
+
+export const saveCraftId = (craftId: string) => sessionStorage.setItem(GUEST_KEYS.craftId, craftId);

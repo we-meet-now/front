@@ -53,11 +53,22 @@ export const memberAvatar = style({
   fontWeight: vars.fontWeight.bold,
 });
 
+export const memberAvatarImage = style({
+  objectFit: 'cover',
+});
+
 export const memberName = style({
   fontSize: vars.fontSize.xs,
   color: vars.color.grey700,
   fontWeight: vars.fontWeight.medium,
   textAlign: 'center',
+});
+
+export const memberState = style({
+  width: '100%',
+  textAlign: 'center',
+  fontSize: vars.fontSize.s,
+  color: vars.color.grey500,
 });
 
 /* ── 진행 상황 스텝 ── */

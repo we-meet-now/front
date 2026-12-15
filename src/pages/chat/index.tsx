@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { useMyChatRoomListQuery } from '@/api/query/chat';
+import { UserAvatar } from '@/ui/user-avatar/user-avatar';
 import { cx } from '@/ui/utils';
+import { isLogin } from '@/utils/isLogin';
 
 import * as styles from './page.css';
 
@@ -10,46 +13,64 @@ const CHAT_TABS = [
   { key: 'chat', label: '채팅' },
 ];
 
-type ChatRoom = {
-  id: string;
-  name: string;
-  lastMessage: string;
-  timeAgo: string;
-  avatars: { text: string; color: string }[];
+type AvatarPosition = {
+  top: number;
+  left: number;
+  size: number;
 };
 
-const DUMMY_ROOMS: ChatRoom[] = [
-  {
-    id: '1',
-    name: '대학 동기 모임',
-    lastMessage: '도희야 반가워! 오랜만이다 ㅎㅎ',
-    timeAgo: '1달 전',
-    avatars: [
-      { text: '민', color: '#e53935' },
-      { text: '수', color: '#fb8c00' },
-      { text: '지', color: '#7c3aed' },
-    ],
-  },
-];
+const getAvatarPositions = (participantCount: number): AvatarPosition[] => {
+  if (participantCount === 2) {
+    return [{ top: 10, left: 10, size: 32 }];
+  }
+  if (participantCount === 3) {
+    return [
+      { top: 0, left: 24, size: 28 },
+      { top: 24, left: 0, size: 28 },
+    ];
+  }
+  if (participantCount === 4) {
+    return [
+      { top: 0, left: 14, size: 24 },
+      { top: 28, left: 0, size: 24 },
+      { top: 28, left: 28, size: 24 },
+    ];
+  }
+  if (participantCount >= 5) {
+    return [
+      { top: 0, left: 0, size: 24 },
+      { top: 0, left: 28, size: 24 },
+      { top: 28, left: 0, size: 24 },
+      { top: 28, left: 28, size: 24 },
+    ];
+  }
+  return [];
+};
 
-const AVATAR_POSITIONS: Record<number, { top: number; left: number }[]> = {
-  2: [
-    { top: 0, left: 4 },
-    { top: 20, left: 20 },
-  ],
-  3: [
-    { top: 0, left: 12 },
-    { top: 22, left: 0 },
-    { top: 22, left: 24 },
-  ],
+const formatLastMessageTime = (timestamp: string | null) => {
+  if (!timestamp) return null;
+
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const elapsedMs = Date.now() - date.getTime();
+  if (elapsedMs >= 24 * 60 * 60 * 1000) {
+    return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  }
+
+  const hour = date.getHours();
+  const period = hour < 12 ? '오전' : '오후';
+  return `${period} ${hour % 12 || 12}시 ${date.getMinutes()}분`;
 };
 
 export const ChatPage = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('chat');
+  const isLoggedIn = !!isLogin();
+  const chatRoomListQuery = useMyChatRoomListQuery();
 
-  const handleRoomClick = (id: string) => {
-    navigate(`/room/${id}/chat?user=123`);
+  const handleRoomClick = (roomId: number) => {
+    navigate(`/room/${roomId}/chat`);
   };
 
   return (
@@ -71,43 +92,79 @@ export const ChatPage = () => {
 
       {activeTab === 'chat' && (
         <div className={styles.chatList}>
-          {DUMMY_ROOMS.map((room) => {
-            const positions = AVATAR_POSITIONS[room.avatars.length] ?? AVATAR_POSITIONS[3]!;
+          {!isLoggedIn ? (
+            <div className={styles.emptyState}>로그인 후 채팅방 목록을 확인할 수 있어요.</div>
+          ) : chatRoomListQuery.isLoading ? (
+            <div className={styles.emptyState}>채팅방을 불러오는 중이에요.</div>
+          ) : chatRoomListQuery.isError ? (
+            <div className={styles.emptyState}>{chatRoomListQuery.error.message}</div>
+          ) : chatRoomListQuery.data?.data.chatRoomList.length ? (
+            chatRoomListQuery.data.data.chatRoomList.map(
+              ({
+                chatRoom,
+                isNotReadCount,
+                participantCount,
+                lastMessage,
+                lastMessageTime,
+                participantImgUrlList,
+              }) => {
+                const formattedTime = formatLastMessageTime(lastMessageTime);
+                const avatarPositions = getAvatarPositions(participantCount);
+                const participantImageUrls = participantImgUrlList ?? [];
 
-            return (
-              <div
-                key={room.id}
-                className={styles.chatItem}
-                onClick={() => handleRoomClick(room.id)}
-              >
-                {/* 아바타 그룹 */}
-                <div className={styles.avatarGroup}>
-                  {room.avatars.map((av, i) => (
-                    <div
-                      key={i}
-                      className={styles.avatarCircle}
-                      style={{
-                        backgroundColor: av.color,
-                        top: positions[i]?.top,
-                        left: positions[i]?.left,
-                      }}
-                    >
-                      {av.text}
+                return (
+                  <div
+                    key={chatRoom.chatRoomId}
+                    className={styles.chatItem}
+                    onClick={() => handleRoomClick(chatRoom.chatRoomId)}
+                  >
+                    <div className={styles.avatarGroup}>
+                      {participantImageUrls
+                        .slice(0, avatarPositions.length)
+                        .map((imgUrl, index) => {
+                          const position = avatarPositions[index]!;
+                          const style = {
+                            top: position.top,
+                            left: position.left,
+                            width: position.size,
+                            height: position.size,
+                          };
+
+                          return (
+                            <UserAvatar
+                              key={`${chatRoom.chatRoomId}-${index}`}
+                              imageUrl={imgUrl}
+                              alt={`${chatRoom.chatRoomNm} 참여자`}
+                              className={styles.avatarImage}
+                              style={style}
+                            />
+                          );
+                        })}
                     </div>
-                  ))}
-                </div>
-
-                {/* 채팅방 정보 */}
-                <div className={styles.chatInfo}>
-                  <div className={styles.chatName}>{room.name}</div>
-                  <div className={styles.chatPreview}>{room.lastMessage}</div>
-                </div>
-
-                {/* 시간 */}
-                <span className={styles.chatTime}>{room.timeAgo}</span>
-              </div>
-            );
-          })}
+                    <div className={styles.chatInfo}>
+                      <div className={styles.chatNameRow}>
+                        <div className={styles.chatName}>{chatRoom.chatRoomNm}</div>
+                        {participantCount >= 3 && (
+                          <span className={styles.chatParticipantCount}>{participantCount}</span>
+                        )}
+                      </div>
+                      <div className={styles.chatPreview}>
+                        {lastMessage ?? '아직 메시지가 없어요.'}
+                      </div>
+                    </div>
+                    <div className={styles.chatMeta}>
+                      {formattedTime && <span className={styles.chatTime}>{formattedTime}</span>}
+                      {isNotReadCount > 0 && (
+                        <span className={styles.unreadCount}>{isNotReadCount}</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              },
+            )
+          ) : (
+            <div className={styles.emptyState}>참여 중인 채팅방이 없어요.</div>
+          )}
         </div>
       )}
     </>

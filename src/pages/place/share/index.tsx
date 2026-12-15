@@ -1,7 +1,13 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 
 import type { AddressSearchResult } from '@/api/create-meeting/address';
+import {
+  createMiddleCraft,
+  createMiddleStart,
+  ensureMiddleIdentity,
+  getMiddleCraft,
+} from '@/api/middle-craft';
 import { useRandomNicknames } from '@/api/query/auth';
 import { AddressSearchModal } from '@/ui/address-search-modal/address-search-modal';
 import { AppBar } from '@/ui/appbar/app-bar';
@@ -9,7 +15,12 @@ import { PageLayout } from '@/ui/layout/page-layout';
 import { Toast } from '@/ui/toast/toast';
 import { cx } from '@/ui/utils';
 
-import { loadGuestProfile, saveGuestProfile } from '../guest-session';
+import {
+  loadGuestProfile,
+  saveCraftId,
+  saveGuestNickname,
+  saveGuestProfile,
+} from '../guest-session';
 
 import * as styles from '../page.css';
 
@@ -20,35 +31,194 @@ const AVATAR_COLORS = ['#38BDF8', '#5AC8B0', '#6C9BF7', '#C08BEF', '#F080A8'];
 
 export const GuestSharePage = () => {
   const navigate = useNavigate();
+  const { craftId: routeCraftId } = useParams<{ craftId: string }>();
   const [step, setStep] = useState<'input' | 'share'>('input');
   const [departure, setDeparture] = useState<AddressSearchResult | null>(null);
   const [isSearchOpen, setSearchOpen] = useState(false);
   const [showLocationError, setShowLocationError] = useState(false);
+  const [craftId, setCraftId] = useState(routeCraftId ?? '');
+  const [isCreatingCraft, setCreatingCraft] = useState(!routeCraftId);
+  const [isSubmitting, setSubmitting] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [isInviteLoading, setInviteLoading] = useState(!!routeCraftId);
+  const [isNicknameOpen, setNicknameOpen] = useState(false);
   // null이면 아직 사용자가 고르거나 입력하지 않은 상태 → 추천 목록 첫 번째를 쓴다
   // 현황 화면에서 돌아온 경우 이전에 입력한 닉네임을 이어서 보여준다
   const [pickedNickname, setPickedNickname] = useState<string | null>(
     () => loadGuestProfile().nickname,
   );
 
-  const { data: randomNicks } = useRandomNicknames(NICK_COUNT);
+  const {
+    data: randomNicks,
+    refetch: refetchRandomNicknames,
+    isFetching: isRefreshingNicknames,
+  } = useRandomNicknames(NICK_COUNT);
   const nickPresets = randomNicks?.length ? randomNicks : FALLBACK_NICKS;
   const nickname = pickedNickname ?? nickPresets[0];
 
-  const mockLink = 'wemeettalk.com/meet/abc123';
+  useEffect(() => {
+    if (routeCraftId) {
+      let active = true;
+      const prepareInvite = async () => {
+        try {
+          await ensureMiddleIdentity();
+          const response = await getMiddleCraft(routeCraftId);
+          if (!active) return;
+          saveCraftId(routeCraftId);
+          setCraftId(routeCraftId);
+          if (response.data.starts.some((start) => start.mine)) {
+            navigate(`/place/status?craftId=${routeCraftId}`, { replace: true });
+          } else {
+            setNicknameOpen(true);
+          }
+        } catch {
+          if (active) setRequestError('공유 공간에 입장하지 못했어요. 링크를 확인해 주세요.');
+        } finally {
+          if (active) setInviteLoading(false);
+        }
+      };
+      void prepareInvite();
+      return () => {
+        active = false;
+      };
+    }
 
-  const handleNext = () => {
-    if (!departure) return;
+    if (craftId) return;
+
+    let active = true;
+    createMiddleCraft()
+      .then((response) => {
+        if (!active) return;
+        setCraftId(response.data.craft.craftId);
+        saveCraftId(response.data.craft.craftId);
+      })
+      .catch(() => {
+        if (active) setRequestError('공유 공간을 만들지 못했어요. 잠시 후 다시 시도해 주세요.');
+      })
+      .finally(() => {
+        if (active) setCreatingCraft(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [craftId, navigate, routeCraftId]);
+
+  const handleNicknameSelected = async (selected: string) => {
+    const nextNickname = selected.trim();
+    if (!nextNickname || !craftId || isSubmitting) return;
+
+    setSubmitting(true);
+    try {
+      await ensureMiddleIdentity();
+      await createMiddleStart(craftId, {
+        userNickname: nextNickname,
+        userRoadAddress: '위치 미입력',
+      });
+      saveGuestNickname(nextNickname);
+      setPickedNickname(nextNickname);
+      setNicknameOpen(false);
+      navigate(`/place/status?craftId=${craftId}`, { replace: true });
+    } catch {
+      setRequestError('공유 공간 참여에 실패했어요. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRefreshNicknames = async () => {
+    try {
+      const response = await refetchRandomNicknames();
+      const nextNickname = response.data?.[0];
+      if (nextNickname) setPickedNickname(nextNickname);
+    } catch {
+      setRequestError('랜덤 닉네임을 다시 추천하지 못했어요.');
+    }
+  };
+
+  const shareLink = craftId
+    ? `${window.location.origin}/place/share/${craftId}`
+    : '공유 링크를 준비하고 있어요';
+
+  const handleNext = async () => {
+    if (!departure || !craftId || isSubmitting) return;
     // 입력창을 비워 둔 채 진행하면 추천 닉네임을 쓴다
-    saveGuestProfile({
-      nickname: nickname.trim() || nickPresets[0],
-      departure: departure.address,
-    });
-    setStep('share');
+    const savedNickname = nickname.trim() || nickPresets[0];
+    setSubmitting(true);
+    try {
+      await ensureMiddleIdentity();
+      await createMiddleStart(craftId, {
+        userNickname: savedNickname,
+        userRoadAddress: departure.address,
+      });
+      saveGuestProfile({ nickname: savedNickname, departure: departure.address });
+      setStep('share');
+    } catch {
+      setRequestError('출발지 정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text).catch(() => {});
   };
+
+  if (routeCraftId && (isInviteLoading || isNicknameOpen)) {
+    return (
+      <PageLayout header={<AppBar title="모임장소 정하기" />}>
+        <div className={styles.body}>
+          {isInviteLoading ? (
+            <div className={styles.loadingBox}>
+              <p className={styles.loadingText}>공유 공간에 입장하고 있어요</p>
+            </div>
+          ) : (
+            <div className={styles.shareCard} style={{ marginTop: 24 }}>
+              <h2 style={{ margin: 0, fontSize: 20 }}>닉네임을 골라 주세요</h2>
+              <p className={styles.helperText}>현황 화면에서 다른 사람에게 보여질 이름이에요</p>
+              <label className={styles.label} style={{ marginTop: 16 }}>
+                닉네임
+              </label>
+              <input
+                className={styles.nicknameInput}
+                maxLength={8}
+                value={nickname}
+                onChange={(event) => setPickedNickname(event.target.value)}
+                placeholder="닉네임 직접 입력"
+              />
+              <div className={styles.nickChips}>
+                {nickPresets.map((nick) => (
+                  <button
+                    key={nick}
+                    className={`${styles.nickChip} ${nickname === nick ? styles.nickChipActive : ''}`}
+                    onClick={() => setPickedNickname(nick)}
+                  >
+                    {nick}
+                  </button>
+                ))}
+                <button
+                  className={styles.nicknameRefreshChip}
+                  disabled={isRefreshingNicknames}
+                  onClick={() => void handleRefreshNicknames()}
+                >
+                  ↺ {isRefreshingNicknames ? '추천 중' : '랜덤 닉네임 다시 추천받기'}
+                </button>
+              </div>
+              <button
+                className={styles.primaryButton}
+                style={{ marginTop: 16 }}
+                disabled={!nickname.trim() || isSubmitting}
+                onClick={() => void handleNicknameSelected(nickname)}
+              >
+                {isSubmitting ? '참여 중' : '현황 화면으로 이동'}
+              </button>
+            </div>
+          )}
+        </div>
+        {requestError && <Toast title={requestError} onClose={() => setRequestError(null)} />}
+      </PageLayout>
+    );
+  }
 
   if (step === 'share') {
     return (
@@ -58,7 +228,10 @@ export const GuestSharePage = () => {
         }
         footer={
           <div className={styles.footer}>
-            <button className={styles.primaryButton} onClick={() => navigate('/place/status')}>
+            <button
+              className={styles.primaryButton}
+              onClick={() => navigate(`/place/status?craftId=${craftId}`)}
+            >
               입력 현황 보러 가기
             </button>
           </div>
@@ -78,12 +251,12 @@ export const GuestSharePage = () => {
               <br />
               출발지만 입력하면, 모두의 중간위치를 찾고 만날 장소도 추천해 드려요!
             </p>
-            <p className={styles.shareLink}>{mockLink}</p>
+            <p className={styles.shareLink}>{shareLink}</p>
             <p className={styles.helperText}>⏱ 링크는 7일 동안 유효해요</p>
             <button
               className={styles.outlineButton}
               style={{ marginTop: 12, height: 38, fontSize: 13.5 }}
-              onClick={() => handleCopy(mockLink)}
+              onClick={() => handleCopy(shareLink)}
             >
               링크 복사하기
             </button>
@@ -99,7 +272,7 @@ export const GuestSharePage = () => {
               <span>📤</span>
               <span className={styles.shareIconLabel}>다른 앱</span>
             </button>
-            <button className={styles.shareIconButton} onClick={() => handleCopy(mockLink)}>
+            <button className={styles.shareIconButton} onClick={() => handleCopy(shareLink)}>
               <span>🔗</span>
               <span className={styles.shareIconLabel}>링크 복사</span>
             </button>
@@ -116,8 +289,12 @@ export const GuestSharePage = () => {
       }
       footer={
         <div className={styles.footer}>
-          <button className={styles.primaryButton} onClick={handleNext} disabled={!departure}>
-            다음
+          <button
+            className={styles.primaryButton}
+            onClick={() => void handleNext()}
+            disabled={!departure || !craftId || isCreatingCraft || isSubmitting}
+          >
+            {isCreatingCraft || isSubmitting ? '저장 중...' : '다음'}
           </button>
         </div>
       }
@@ -203,6 +380,7 @@ export const GuestSharePage = () => {
           onClose={() => setShowLocationError(false)}
         />
       )}
+      {requestError && <Toast title={requestError} onClose={() => setRequestError(null)} />}
     </PageLayout>
   );
 };

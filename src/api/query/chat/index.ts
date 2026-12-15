@@ -5,8 +5,27 @@ import {
   type CreateChatRoomResponse,
   createChatRoom,
   enterRoom,
+  getChatParticipants,
+  getMyChatRoomList,
 } from '@/api/chat/room';
 import { isLogin, saveGuestToken } from '@/utils/isLogin';
+
+export const useChatParticipantsQuery = (roomId: number) => {
+  return useQuery({
+    queryKey: ['chatParticipants', roomId],
+    queryFn: () => getChatParticipants(roomId),
+    enabled: Number.isInteger(roomId) && roomId > 0 && !!isLogin(),
+    retry: false,
+  });
+};
+
+export const useMyChatRoomListQuery = () => {
+  return useQuery({
+    queryKey: ['myChatRoomList'],
+    queryFn: getMyChatRoomList,
+    enabled: !!isLogin(),
+  });
+};
 
 export const useCreateChatRoomMutation = () => {
   return useMutation<CreateChatRoomResponse, Error, CreateChatRoomRequest>({

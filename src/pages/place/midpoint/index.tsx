@@ -66,7 +66,9 @@ export const GuestMidpointPage = () => {
       return {
         id: info.user_seq,
         label: info.user_start_addr,
-        timeLabel: coord?.travel_time_label ?? '조회 불가',
+        timeLabel:
+          coord?.travel_time_label?.replace(/^~\s*/, '').replace(/\s*\(예상\)\s*$/, '') ??
+          '조회 불가',
         isEstimated: station?.estimated_mask?.[index] ?? false,
         position: coord ? toBoxPosition(coord, coords) : null,
       };
@@ -160,8 +162,7 @@ export const GuestMidpointPage = () => {
             <span className={styles.travelIndex}>{index + 1}</span>
             <span className={styles.travelName}>{result.label}</span>
             <span className={styles.travelTime}>
-              {result.timeLabel}
-              {result.isEstimated && ' (추정)'}
+              {result.isEstimated ? `약 ${result.timeLabel}` : result.timeLabel}
             </span>
           </div>
         ))}
