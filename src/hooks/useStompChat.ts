@@ -3,34 +3,64 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 
+import { getRequestAuthToken } from '@/api/auth/guest-session';
 import { WS_URL } from '@/api/config';
-import { getAuthToken } from '@/utils/isLogin';
 
 export type StompMessageType = 'CHAT' | 'ENTER' | 'LEAVE';
 
+/** 서버가 내려주는 메시지 */
 export type StompMessage = {
-  /** 회원은 토큰의 사용자 ID, 게스트는 null. 서버가 토큰의 사용자와 일치하는지 검사한다 */
+  /** 서버가 연결 인증(Principal)으로 확인한 작성자 ID (게스트 포함) */
   userId: number | null;
   message?: string;
   chatType: StompMessageType;
   chatRoomId?: number;
-  /** 게스트 식별용. 회원은 보내지 않는다 */
+  /** 예전 게스트 메시지에만 남아 있을 수 있다 */
   uuId?: string | null;
-  /** 서버가 내려주는 보낸 사람 이름 (보낼 때는 넣지 않는다) */
+  /** 서버가 내려주는 보낸 사람 이름 */
   username?: string | null;
+};
+
+/** 보내는 본문. 작성자는 서버가 연결 인증으로 정하므로 userId·uuId를 넣지 않는다 */
+type StompSendBody = {
+  chatRoomId: number;
+  message: string;
+  chatType: StompMessageType;
 };
 
 type UseStompChatOptions = {
   roomId: number;
-  userId: number | null;
-  /** 게스트면 게스트 uuId를 넘긴다 */
-  uuId?: string;
-  /** 입장 API로 내 userId를 받기 전에는 연결하지 않는다 */
+  /** 입장 API가 끝나기 전에는 연결하지 않는다 */
   enabled?: boolean;
+  /**
+   * 연결될 때 입장 알림(ENTER)을 보낼지. 이미 입장한 방이면 false를 돌려줘 탭 이동·재연결마다 쌓이지 않게 한다.
+   * 넘기지 않으면 처음 연결될 때 한 번 보낸다.
+   */
+  shouldAnnounceEnter?: () => boolean;
+  /** 입장 알림을 보낸 뒤 호출된다 (보낸 방을 기록하는 데 쓴다) */
+  onEnterAnnounced?: () => void;
 };
 
-export const useStompChat = ({ roomId, userId, uuId, enabled = true }: UseStompChatOptions) => {
+/** stompjs debug는 CONNECT 프레임 헤더까지 찍으므로 토큰은 가리고, 개발 환경에서만 남긴다 */
+const debugStomp = import.meta.env.DEV
+  ? (str: string) =>
+      console.debug('[STOMP]', str.replace(/(Authorization:\s*Bearer\s+)\S+/gi, '$1***'))
+  : () => {};
+
+export const useStompChat = ({
+  roomId,
+  enabled = true,
+  shouldAnnounceEnter,
+  onEnterAnnounced,
+}: UseStompChatOptions) => {
   const clientRef = useRef<Client | null>(null);
+  // 콜백이 바뀔 때마다 다시 연결하지 않도록 최신 값만 ref로 들고 있는다
+  const shouldAnnounceEnterRef = useRef(shouldAnnounceEnter);
+  const onEnterAnnouncedRef = useRef(onEnterAnnounced);
+  useEffect(() => {
+    shouldAnnounceEnterRef.current = shouldAnnounceEnter;
+    onEnterAnnouncedRef.current = onEnterAnnounced;
+  });
   const [isConnected, setIsConnected] = useState(false);
   const [messages, setMessages] = useState<StompMessage[]>([]);
 
@@ -46,14 +76,12 @@ export const useStompChat = ({ roomId, userId, uuId, enabled = true }: UseStompC
         destination: '/api/chat/v1/message/app/chat.sendMessage',
         body: JSON.stringify({
           chatRoomId: roomId,
-          userId,
-          uuId,
           message: content,
           chatType: 'CHAT',
-        } satisfies StompMessage),
+        } satisfies StompSendBody),
       });
     },
-    [userId, uuId, roomId],
+    [roomId],
   );
 
   const disconnect = useCallback(() => {
@@ -64,14 +92,12 @@ export const useStompChat = ({ roomId, userId, uuId, enabled = true }: UseStompC
       destination: '/api/chat/v1/message/app/chat.addUser',
       body: JSON.stringify({
         chatRoomId: roomId,
-        userId,
-        uuId,
         message: '',
         chatType: 'LEAVE',
-      } satisfies StompMessage),
+      } satisfies StompSendBody),
     });
     client.deactivate();
-  }, [userId, uuId, roomId]);
+  }, [roomId]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -84,13 +110,17 @@ export const useStompChat = ({ roomId, userId, uuId, enabled = true }: UseStompC
       return;
     }
 
+    // 같은 화면에서 끊겼다 다시 연결(reconnectDelay)돼도 입장 알림은 한 번만 보낸다
+    let hasAnnouncedEnter = false;
+
     const client = new Client({
       webSocketFactory: () => new SockJS(WS_URL),
       reconnectDelay: 3000,
-      debug: (str) => console.debug('[STOMP]', str),
-      // 서버는 연결 시 받은 토큰으로 사용자를 인증한다. 재연결 때도 최신 토큰을 쓰도록 매번 다시 읽는다
-      beforeConnect: () => {
-        const token = getAuthToken();
+      debug: debugStomp,
+      // 서버는 연결 시 받은 토큰으로 사용자를 인증한다. 재연결 때도 최신 토큰을 쓰도록 매번 다시 읽고,
+      // 게스트 토큰이 만료됐으면 먼저 갱신한다
+      beforeConnect: async () => {
+        const token = await getRequestAuthToken();
         client.connectHeaders = token ? { Authorization: `Bearer ${token}` } : {};
       },
       onConnect: () => {
@@ -110,16 +140,17 @@ export const useStompChat = ({ roomId, userId, uuId, enabled = true }: UseStompC
           }
         });
 
+        if (hasAnnouncedEnter || shouldAnnounceEnterRef.current?.() === false) return;
         client.publish({
           destination: '/api/chat/v1/message/app/chat.addUser',
           body: JSON.stringify({
             chatRoomId: roomId,
-            userId,
-            uuId,
             message: '',
             chatType: 'ENTER',
-          } satisfies StompMessage),
+          } satisfies StompSendBody),
         });
+        hasAnnouncedEnter = true;
+        onEnterAnnouncedRef.current?.();
       },
       onDisconnect: () => {
         console.warn('[STOMP] 연결 끊김');
@@ -143,7 +174,7 @@ export const useStompChat = ({ roomId, userId, uuId, enabled = true }: UseStompC
       client.deactivate();
       setIsConnected(false);
     };
-  }, [enabled, userId, uuId, roomId, addMessage]);
+  }, [enabled, roomId, addMessage]);
 
   return { messages, isConnected, sendMessage, disconnect };
 };

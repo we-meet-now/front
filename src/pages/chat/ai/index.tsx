@@ -7,8 +7,11 @@ import { pollStore } from '@/store/poll-store';
 import { AppBar } from '@/ui/appbar/app-bar';
 import { GNB } from '@/ui/gnb/gnb';
 import { PageLayout } from '@/ui/layout/page-layout';
+import { LoginPromptSheet } from '@/ui/login-prompt-sheet/login-prompt-sheet';
 import { UserAvatar } from '@/ui/user-avatar/user-avatar';
 import { cx } from '@/ui/utils';
+
+import { useGuestLoginPrompt } from '../useGuestLoginPrompt';
 
 import * as chatStyles from '../room/page.css';
 import * as styles from './page.css';
@@ -36,6 +39,7 @@ type Place = {
 export const AiManagerPage = () => {
   const navigate = useNavigate();
   const { roomId } = useParams();
+  const { promptEntry, handleGnbMenuClick, closePrompt, goToLogin } = useGuestLoginPrompt();
   const participantsQuery = useChatParticipantsQuery(Number(roomId));
   const participants = participantsQuery.data?.data.userInfoList ?? [];
   const [currentStep] = useState(1);
@@ -138,7 +142,7 @@ export const AiManagerPage = () => {
           </div>
         </>
       }
-      footer={<GNB />}
+      footer={<GNB onMenuClick={handleGnbMenuClick} />}
     >
       <div className={styles.container}>
         {/* ── 참여자 ── */}
@@ -296,6 +300,9 @@ export const AiManagerPage = () => {
           )}
         </div>
       </div>
+      {promptEntry && (
+        <LoginPromptSheet entry={promptEntry} onLogin={goToLogin} onClose={closePrompt} />
+      )}
     </PageLayout>
   );
 };

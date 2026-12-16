@@ -59,6 +59,56 @@ export const editButton = style({
   },
 });
 
+export const editRowGroup = style({
+  display: 'flex',
+  flexDirection: 'column',
+});
+
+export const editInput = style({
+  flex: 1,
+  minWidth: 0,
+  padding: '8px 10px',
+  borderRadius: 6,
+  border: 'none',
+  backgroundColor: vars.color.grey100,
+  fontSize: vars.fontSize.s,
+  color: vars.color.grey900,
+
+  selectors: {
+    '&::placeholder': {
+      color: vars.color.grey400,
+    },
+    '&:focus': {
+      outline: `1.5px solid ${vars.color.blue300}`,
+    },
+  },
+});
+
+export const saveButton = style([
+  editButton,
+  {
+    borderColor: vars.color.blue500,
+    backgroundColor: vars.color.blue500,
+    color: vars.color.white,
+
+    selectors: {
+      '&:active': {
+        backgroundColor: vars.color.blue600,
+      },
+      '&:disabled': {
+        opacity: 0.6,
+        cursor: 'default',
+      },
+    },
+  },
+]);
+
+export const fieldErrorText = style({
+  fontSize: vars.fontSize.xs,
+  color: 'red',
+  paddingLeft: 72,
+});
+
 export const passwordSection = style({
   padding: '20px 20px 24px',
   borderBottom: `1px solid ${vars.color.grey100}`,

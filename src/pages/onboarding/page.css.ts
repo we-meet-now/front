@@ -138,11 +138,6 @@ export const cardTitle = style({
   textAlign: 'center',
 });
 
-export const cardDesc = style({
-  color: vars.color.grey500,
-  fontSize: vars.fontSize.s,
-});
-
 export const buttonContainer = style({
   marginTop: 24,
   '@media': {
@@ -152,24 +147,6 @@ export const buttonContainer = style({
   flexDirection: 'column',
   alignItems: 'center',
   gap: 12,
-});
-
-export const guestButton = style({
-  background: 'none',
-  border: 'none',
-  cursor: 'pointer',
-  fontSize: vars.fontSize.s,
-  color: vars.color.grey600,
-  fontWeight: vars.fontWeight.medium,
-  padding: '4px 0',
-  textDecoration: 'underline',
-  textUnderlineOffset: 3,
-});
-
-export const guestCaption = style({
-  fontSize: vars.fontSize.xxs,
-  color: vars.color.grey400,
-  marginTop: -6,
 });
 
 export const joinFooterLink = style({
@@ -191,19 +168,25 @@ export const joinField = style({
   gap: 20,
 });
 
+const INPUT_ERROR_COLOR = '#ef4444';
+
+export const joinInputGroup = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 6,
+});
+
 export const joinInput = style({
   padding: '12px 14px',
   borderRadius: 10,
   border: `1px solid ${vars.color.grey300}`,
   fontSize: vars.fontSize.m,
   color: vars.color.grey900,
-  textAlign: 'center',
-  letterSpacing: '2px',
+  minWidth: 0,
 
   selectors: {
     '&::placeholder': {
       color: vars.color.grey400,
-      letterSpacing: 'normal',
     },
     '&:focus': {
       outline: 'none',
@@ -212,24 +195,98 @@ export const joinInput = style({
   },
 });
 
-export const loginDivider = style({
+export const joinInputError = style({
+  borderColor: INPUT_ERROR_COLOR,
+  selectors: {
+    '&:focus': { borderColor: INPUT_ERROR_COLOR },
+  },
+});
+
+export const joinError = style({
+  margin: 0,
+  fontSize: vars.fontSize.xs,
+  color: INPUT_ERROR_COLOR,
+});
+
+/** 버튼 영역 공통 폭. 기본 디자인 폭(327px)을 넘지 않고 좁은 화면에서는 꽉 채운다 */
+const CONTENT_MAX_WIDTH = 327;
+
+export const fullButton = style({
   width: '100%',
-  maxWidth: 327,
+  maxWidth: CONTENT_MAX_WIDTH,
+  minWidth: 0,
+});
+
+export const placeButton = style({
+  width: '100%',
+  maxWidth: CONTENT_MAX_WIDTH,
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  padding: '14px 16px',
+  borderRadius: 12,
+  border: `1px solid ${vars.color.grey200}`,
+  background: vars.color.white,
+  cursor: 'pointer',
+  textAlign: 'left',
+  transition: 'background-color 150ms ease-out',
+  selectors: {
+    '&:hover': { backgroundColor: vars.color.grey100 },
+  },
+});
+
+export const placeIcon = style({
+  width: 24,
+  height: 24,
+  flexShrink: 0,
+  color: vars.color.blue500,
+});
+
+export const placeText = style({
+  flex: 1,
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 2,
+});
+
+export const placeTitle = style({
+  fontSize: vars.fontSize.m,
+  fontWeight: vars.fontWeight.bold,
+  color: vars.color.grey900,
+});
+
+export const placeCaption = style({
+  fontSize: vars.fontSize.xs,
+  color: vars.color.grey500,
+});
+
+export const chevron = style({
+  flexShrink: 0,
+  fontSize: vars.fontSize.xl,
+  lineHeight: 1,
+  color: vars.color.grey400,
+});
+
+export const linkDivider = style({
+  width: '100%',
+  maxWidth: CONTENT_MAX_WIDTH,
   height: 1,
-  marginTop: 8,
+  marginTop: 4,
   background: vars.color.grey200,
 });
 
-export const loginRow = style({
+export const linkRow = style({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
   gap: 4,
   fontSize: vars.fontSize.xs,
   color: vars.color.grey500,
+  marginTop: -4,
 });
 
-export const loginLink = style({
+export const textLink = style({
   background: 'none',
   border: 'none',
   padding: 0,
@@ -239,4 +296,76 @@ export const loginLink = style({
   color: vars.color.blue500,
   textDecoration: 'underline',
   textUnderlineOffset: 3,
+});
+
+/* ── 참여 중인 모임 ── */
+
+export const joined = style({
+  width: '100%',
+  maxWidth: CONTENT_MAX_WIDTH,
+  margin: '0 auto 24px',
+  padding: '14px 16px 10px',
+  borderRadius: 12,
+  background: vars.color.white,
+  border: `1px solid ${vars.color.blue100}`,
+  '@media': {
+    [SHORT_SCREEN]: { marginBottom: 16 },
+  },
+});
+
+export const joinedTitle = style({
+  fontSize: vars.fontSize.s,
+  fontWeight: vars.fontWeight.bold,
+  color: vars.color.grey900,
+  paddingBottom: 8,
+});
+
+export const joinedList = style({
+  listStyle: 'none',
+  margin: 0,
+  padding: 0,
+});
+
+export const joinedItem = style({
+  width: '100%',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  padding: '10px 0',
+  border: 'none',
+  borderTop: `1px solid ${vars.color.grey100}`,
+  background: 'none',
+  cursor: 'pointer',
+  textAlign: 'left',
+});
+
+export const joinedName = style({
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  fontSize: vars.fontSize.s,
+  fontWeight: vars.fontWeight.medium,
+  color: vars.color.grey800,
+});
+
+export const joinedDate = style({
+  flex: 1,
+  flexShrink: 0,
+  fontSize: vars.fontSize.xs,
+  color: vars.color.grey500,
+  whiteSpace: 'nowrap',
+});
+
+export const joinedMore = style({
+  display: 'block',
+  width: '100%',
+  padding: '8px 0 2px',
+  border: 'none',
+  borderTop: `1px solid ${vars.color.grey100}`,
+  background: 'none',
+  cursor: 'pointer',
+  fontSize: vars.fontSize.xs,
+  color: vars.color.grey500,
+  textAlign: 'center',
 });

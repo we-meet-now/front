@@ -3,7 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { AppBar } from '@/ui/appbar/app-bar';
 import { GNB } from '@/ui/gnb/gnb';
 import { PageLayout } from '@/ui/layout/page-layout';
+import { LoginPromptSheet } from '@/ui/login-prompt-sheet/login-prompt-sheet';
 import { cx } from '@/ui/utils';
+
+import { useGuestLoginPrompt } from '../useGuestLoginPrompt';
 
 import * as chatStyles from '../room/page.css';
 
@@ -18,6 +21,7 @@ const TABS = [
 export const SettlementPage = () => {
   const navigate = useNavigate();
   const { roomId } = useParams();
+  const { promptEntry, handleGnbMenuClick, closePrompt, goToLogin } = useGuestLoginPrompt();
 
   const handleTabClick = (key: string) => {
     if (key === 'chat') {
@@ -52,7 +56,7 @@ export const SettlementPage = () => {
           </div>
         </>
       }
-      footer={<GNB />}
+      footer={<GNB onMenuClick={handleGnbMenuClick} />}
     >
       <div
         style={{
@@ -66,6 +70,9 @@ export const SettlementPage = () => {
       >
         향후 오픈 예정이에요.
       </div>
+      {promptEntry && (
+        <LoginPromptSheet entry={promptEntry} onLogin={goToLogin} onClose={closePrompt} />
+      )}
     </PageLayout>
   );
 };

@@ -1,5 +1,6 @@
-import { getStoredGuestToken, isLogin, saveGuestToken } from '@/utils/isLogin';
+import { clearGuestSession, isLogin, saveGuestSession } from '@/utils/isLogin';
 
+import { getRequestAuthToken } from './auth/guest-session';
 import { getGuestToken } from './auth/user';
 import { apiClient } from './client';
 import { AUTH_URL } from './config';
@@ -36,10 +37,17 @@ export type MiddleCraftDetail = {
   starts: MiddleStart[];
 };
 
+/**
+ * 회원이면 그대로, 게스트 세션이 있으면(만료됐으면 refreshToken으로 갱신해) 같은 게스트로 이어 간다.
+ * 세션이 없거나 갱신할 수 없을 때만 새 게스트 토큰을 발급받는다.
+ */
 export const ensureMiddleIdentity = async () => {
-  if (isLogin() || getStoredGuestToken()) return;
+  if (isLogin()) return;
+  if (await getRequestAuthToken()) return;
   const response = await getGuestToken();
-  saveGuestToken(response.data.guestToken, response.data.uuId);
+  // 새 게스트는 새 identity라 이전 게스트의 이름 등도 함께 비운다
+  clearGuestSession();
+  saveGuestSession(response.data.guestToken);
 };
 
 type ApiResponse<T> = {
