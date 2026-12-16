@@ -63,9 +63,33 @@ export const roomAvatar = style({
   fontWeight: vars.fontWeight.bold,
 });
 
+/* ── 참여자 아바타 묶음 (참여자 사진이 있을 때) ── */
+export const avatarGroup = style({
+  position: 'relative',
+  width: '52px',
+  height: '52px',
+  flexShrink: 0,
+});
+
+export const avatarImage = style({
+  position: 'absolute',
+  borderRadius: '50%',
+  objectFit: 'cover',
+  border: `2px solid ${vars.color.white}`,
+  boxSizing: 'border-box',
+});
+
 /* ── 채팅방 정보 ── */
 export const chatInfo = style({
   flex: 1,
+  minWidth: 0,
+});
+
+export const chatNameRow = style({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: 6,
+  marginBottom: 4,
   minWidth: 0,
 });
 
@@ -73,7 +97,15 @@ export const chatName = style({
   fontSize: vars.fontSize.m,
   fontWeight: vars.fontWeight.bold,
   color: vars.color.grey900,
-  marginBottom: 4,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+});
+
+export const chatParticipantCount = style({
+  flexShrink: 0,
+  fontSize: vars.fontSize.xs,
+  color: vars.color.grey500,
 });
 
 export const chatPreview = style({
@@ -182,4 +214,20 @@ export const createFabIcon = style({
   backgroundColor: 'rgba(255, 255, 255, 0.2)',
   fontSize: 20,
   lineHeight: 1,
+});
+
+/* ── 시간·읽지 않은 수 ── */
+export const chatTime = style({
+  fontSize: '11px',
+  color: vars.color.grey400,
+  flexShrink: 0,
+});
+
+export const chatMeta = style({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-end',
+  justifyContent: 'center',
+  gap: 6,
+  flexShrink: 0,
 });

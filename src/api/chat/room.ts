@@ -16,6 +16,55 @@ export type CreateChatRoomResponse = {
   message: string;
 };
 
+export type MyChatRoomListResponse = {
+  statusCode: string;
+  data: {
+    loginedUserId: number;
+    chatRoomList: {
+      chatRoom: {
+        chatRoomId: number;
+        chatRoomNm: string;
+      };
+      isNotReadCount: number;
+      participantCount: number;
+      lastMessage: string | null;
+      lastMessageTime: string | null;
+      participantImgUrlList?: (string | null)[] | null;
+    }[];
+  };
+  message: string;
+};
+
+export type ChatParticipantProfile = {
+  userId: number;
+  username: string | null;
+  imgUrl: string | null;
+};
+
+export type ChatParticipantsResponse = {
+  statusCode: string;
+  data: {
+    loginedUserId: number;
+    userIdList: number[];
+    userInfoList: ChatParticipantProfile[];
+  };
+  message: string;
+};
+
+/** 인증된 사용자가 참여 중인 채팅방과 방별 미확인 메시지 수를 조회한다 */
+export const getMyChatRoomList = (): Promise<MyChatRoomListResponse> =>
+  apiClient('/chat-rooms', {
+    baseUrl: CHAT_URL,
+    auth: true,
+  });
+
+/** 현재 사용자가 참여 중인 채팅방의 활성 참여자 정보를 입장 순서대로 조회한다 */
+export const getChatParticipants = (roomId: number): Promise<ChatParticipantsResponse> =>
+  apiClient(`/chat-participants/roomId=${roomId}`, {
+    baseUrl: CHAT_URL,
+    auth: true,
+  });
+
 /** 방장 회원 토큰으로만 호출한다. 참가자는 초대 링크(enterCode)로 이후에 들어온다 */
 export const createChatRoom = (body: CreateChatRoomRequest): Promise<CreateChatRoomResponse> =>
   apiClient('/chat-rooms/create', {
@@ -42,6 +91,11 @@ export type ChatRoom = {
 export type MyChatRoomItem = {
   chatRoom: ChatRoom;
   isNotReadCount: number;
+  /** 아래 값은 서버 버전에 따라 없을 수 있어 선택값으로 받는다 */
+  participantCount?: number;
+  lastMessage?: string | null;
+  lastMessageTime?: string | null;
+  participantImgUrlList?: (string | null)[] | null;
 };
 
 /** 다른 채팅 API와 같이 { statusCode, data, message }로 감싸서 내려온다 */

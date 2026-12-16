@@ -37,7 +37,7 @@ const getErrorMessage = (body: unknown, invalidFields: string[]) => {
 };
 
 type RequestOptions = {
-  method?: 'GET' | 'POST' | 'PUT';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
   baseUrl?: string;
   auth?: boolean;

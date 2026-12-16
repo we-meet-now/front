@@ -110,6 +110,21 @@ export const getUserInfo = (): Promise<UserInfoResponse> =>
     auth: true,
   });
 
+export type GuestTokenResponse = {
+  statusCode: string;
+  data: {
+    uuId: string;
+    guestToken: string;
+  };
+  message: string;
+};
+
+/** 채팅방 없이 쓰는 비로그인 기능(중간장소 공유)용 게스트 토큰 발급. refreshToken은 주지 않는다 */
+export const getGuestToken = (): Promise<GuestTokenResponse> =>
+  apiClient('/users/no-login/get-guest-token', {
+    baseUrl: AUTH_URL,
+  });
+
 export type UpdateUserInfoRequest = {
   nickname?: string;
   phoneNumber?: string;

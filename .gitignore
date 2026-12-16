@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 .env
+.env.windows
 
 # Editor directories and files
 .vscode/*

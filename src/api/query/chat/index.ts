@@ -11,6 +11,8 @@ import {
   enterRoom,
   enterRoomAsNewGuest,
   getChatHistory,
+  getChatParticipants,
+  getMyChatRoomList,
   getMyChatRooms,
   leaveChatRoom,
 } from '@/api/chat/room';
@@ -18,6 +20,23 @@ import { ApiError } from '@/api/client';
 import { hasGuestSession, isLogin } from '@/utils/isLogin';
 
 export const MY_CHAT_ROOMS_KEY = ['myChatRooms'] as const;
+
+export const useChatParticipantsQuery = (roomId: number) => {
+  return useQuery({
+    queryKey: ['chatParticipants', roomId],
+    queryFn: () => getChatParticipants(roomId),
+    enabled: Number.isInteger(roomId) && roomId > 0 && !!isLogin(),
+    retry: false,
+  });
+};
+
+export const useMyChatRoomListQuery = () => {
+  return useQuery({
+    queryKey: ['myChatRoomList'],
+    queryFn: getMyChatRoomList,
+    enabled: !!isLogin(),
+  });
+};
 
 export const useCreateChatRoomMutation = () => {
   const queryClient = useQueryClient();

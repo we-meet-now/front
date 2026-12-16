@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { useChatParticipantsQuery } from '@/api/query/chat';
 import { chatStore } from '@/store/chat-store';
 import { pollStore } from '@/store/poll-store';
 import { AppBar } from '@/ui/appbar/app-bar';
 import { GNB } from '@/ui/gnb/gnb';
 import { PageLayout } from '@/ui/layout/page-layout';
 import { LoginPromptSheet } from '@/ui/login-prompt-sheet/login-prompt-sheet';
+import { UserAvatar } from '@/ui/user-avatar/user-avatar';
 import { cx } from '@/ui/utils';
 
 import { useGuestLoginPrompt } from '../useGuestLoginPrompt';
@@ -20,14 +22,6 @@ const TABS = [
   { key: 'calendar', label: '캘린더' },
   { key: 'poll', label: '투표', badge: 3 },
   { key: 'settlement', label: '정산' },
-];
-
-const MEMBERS = [
-  { name: '민지', text: '민', color: '#e53935' },
-  { name: '수현', text: '수', color: '#fb8c00' },
-  { name: '지혜', text: '지', color: '#7c3aed' },
-  { name: '현우', text: '현', color: '#10b981' },
-  { name: '서연', text: '서', color: '#ec4899' },
 ];
 
 const STEPS = [
@@ -46,6 +40,8 @@ export const AiManagerPage = () => {
   const navigate = useNavigate();
   const { roomId } = useParams();
   const { promptEntry, handleGnbMenuClick, closePrompt, goToLogin } = useGuestLoginPrompt();
+  const participantsQuery = useChatParticipantsQuery(Number(roomId));
+  const participants = participantsQuery.data?.data.userInfoList ?? [];
   const [currentStep] = useState(1);
   const [fairPlace, setFairPlace] = useState<string | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
@@ -122,7 +118,13 @@ export const AiManagerPage = () => {
         <>
           <AppBar
             title="대학 동기 모임"
-            subTitle="6명 참여 중"
+            subTitle={
+              participantsQuery.isLoading
+                ? '참여자 불러오는 중'
+                : participantsQuery.isError
+                  ? '참여자 조회 실패'
+                  : `${participants.length}명 참여 중`
+            }
             showBackButton
             onBackClick={() => navigate(-1)}
           />
@@ -145,16 +147,30 @@ export const AiManagerPage = () => {
       <div className={styles.container}>
         {/* ── 참여자 ── */}
         <div className={styles.section}>
-          <div className={styles.sectionTitle}>친구 {MEMBERS.length}명</div>
+          <div className={styles.sectionTitle}>참여자 {participants.length}명</div>
           <div className={styles.memberList}>
-            {MEMBERS.map((m) => (
-              <div key={m.name} className={styles.memberItem}>
-                <div className={styles.memberAvatar} style={{ backgroundColor: m.color }}>
-                  {m.text}
-                </div>
-                <span className={styles.memberName}>{m.name}</span>
-              </div>
-            ))}
+            {participantsQuery.isLoading ? (
+              <div className={styles.memberState}>참여자 정보를 불러오는 중이에요.</div>
+            ) : participantsQuery.isError ? (
+              <div className={styles.memberState}>{participantsQuery.error.message}</div>
+            ) : participants.length === 0 ? (
+              <div className={styles.memberState}>참여자 정보가 없어요.</div>
+            ) : (
+              participants.map((participant) => {
+                const displayName = participant.username?.trim() || '이름 없음';
+
+                return (
+                  <div key={participant.userId} className={styles.memberItem}>
+                    <UserAvatar
+                      imageUrl={participant.imgUrl}
+                      alt={displayName}
+                      className={cx(styles.memberAvatar, styles.memberAvatarImage)}
+                    />
+                    <span className={styles.memberName}>{displayName}</span>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
 

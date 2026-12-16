@@ -35,11 +35,13 @@ export const GNB = ({ onMenuClick }: GNBProps = {}) => {
 
   // `/mypage/calendar-setting`에서 캘린더 탭까지 켜지지 않도록 문자열 포함이 아니라 경로 단위로 비교한다
   const segments = location.pathname.split('/');
+  // 채팅방(/room/:roomId/*) 안의 하위 탭(ai·calendar 등)에서도 하단 탭은 채팅으로 표시한다
+  const isChatRoomRoute = location.pathname.startsWith('/room/');
 
   return (
     <nav className={styles.container}>
       {MENUS.map((menu) => {
-        const isActive = segments.includes(menu.key);
+        const isActive = isChatRoomRoute ? menu.key === 'chat' : segments.includes(menu.key);
 
         return (
           <div

@@ -186,11 +186,10 @@ export const GuestResultPage = () => {
                 <div className={styles.travelChipRow}>
                   {startInfos.map((info, i) => (
                     <span key={info.user_seq} className={styles.travelChip}>
-                      {info.user_nickname}{' '}
+                      {info.user_nickname} {candidate.estimated_mask?.[i] && '약 '}
                       {candidate.travel_times[i] === NO_ROUTE
                         ? '조회 불가'
                         : `${candidate.travel_times[i]}분`}
-                      {candidate.estimated_mask?.[i] && ' (추정)'}
                     </span>
                   ))}
                 </div>

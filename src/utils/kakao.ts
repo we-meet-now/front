@@ -70,6 +70,12 @@ export type KakaoMarker = {
   setZIndex: (zIndex: number) => void;
 };
 
+export type KakaoInfoWindow = {
+  setContent: (content: string | HTMLElement) => void;
+  open: (map: KakaoMap, marker?: KakaoMarker) => void;
+  close: () => void;
+};
+
 export type Kakao = {
   maps: {
     load: (callback: () => void) => void;
@@ -82,6 +88,10 @@ export type Kakao = {
       image?: KakaoMarkerImage;
     }) => KakaoMarker;
     MarkerImage: new (src: string, size: object, options?: { offset?: object }) => KakaoMarkerImage;
+    InfoWindow: new (options: {
+      content: string | HTMLElement;
+      removable?: boolean;
+    }) => KakaoInfoWindow;
     Size: new (width: number, height: number) => object;
     Point: new (x: number, y: number) => object;
     ZoomControl: new () => object;
