@@ -96,7 +96,11 @@ export type Kakao = {
     Point: new (x: number, y: number) => object;
     ZoomControl: new () => object;
     event: {
-      addListener: (target: KakaoMap | KakaoMarker, type: 'click', handler: () => void) => void;
+      addListener: (
+        target: KakaoMap | KakaoMarker,
+        type: 'click' | 'dragstart',
+        handler: () => void,
+      ) => void;
     };
     ControlPosition: { RIGHT: number; TOPRIGHT: number; BOTTOMRIGHT: number };
     services: {
