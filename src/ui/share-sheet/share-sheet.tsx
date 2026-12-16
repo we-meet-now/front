@@ -20,37 +20,25 @@ export const ShareSheet = ({
   onCopyFailed,
 }: ShareSheetProps) => {
   const handleCopy = () => {
+    // 붙여넣으면 바로 지도가 열리도록 링크만 복사한다 (메시지를 섞으면 주소창에서 검색어로 처리됨)
     // clipboard API는 보안 컨텍스트(https/localhost)에서만 동작하므로 실패 경로를 반드시 알린다
-    navigator.clipboard
-      .writeText(`${message}\n자세히보기: ${url}`)
-      .then(onCopied)
-      .catch(onCopyFailed);
+    navigator.clipboard.writeText(url).then(onCopied).catch(onCopyFailed);
   };
 
   return (
-    <BottomSheet title={title} onClose={onClose}>
+    <BottomSheet
+      title={title}
+      onClose={onClose}
+      footer={
+        <button className={styles.copyButton} onClick={handleCopy}>
+          🔗 링크 복사하기
+        </button>
+      }
+    >
       <div className={styles.preview}>
         <p className={styles.previewText}>{message}</p>
-        <p className={styles.previewLink}>자세히보기: {url}</p>
-        <button className={styles.copyButton} onClick={handleCopy} aria-label="공유 텍스트 복사">
-          ⧉
-        </button>
       </div>
-
-      <div className={styles.targets}>
-        <button className={styles.target} onClick={handleCopy}>
-          <span>💬</span>
-          <span className={styles.targetLabel}>카카오톡</span>
-        </button>
-        <button className={styles.target} onClick={handleCopy}>
-          <span>📤</span>
-          <span className={styles.targetLabel}>다른 앱</span>
-        </button>
-        <button className={styles.target} onClick={handleCopy}>
-          <span>🔗</span>
-          <span className={styles.targetLabel}>링크 복사</span>
-        </button>
-      </div>
+      <p className={styles.hint}>링크를 열면 카카오맵에서 위치를 바로 볼 수 있어요</p>
     </BottomSheet>
   );
 };

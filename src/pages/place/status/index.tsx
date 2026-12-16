@@ -127,27 +127,13 @@ const createInfoContent = (title: string, subtitle: string, detail?: string) => 
   </div>
 `;
 
+/** 확대(바깥으로 벌어지는 모서리)·축소(안으로 모이는 모서리) 아이콘. 선이 잘리지 않도록 viewBox 안쪽에 여백을 둔다 */
 const MapControlIcon = ({ expanded }: { expanded: boolean }) => (
-  <svg
-    className={`${styles.mapControlSvg} ${!expanded ? styles.mapControlSvgCollapse : ''}`}
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-    focusable="false"
-  >
+  <svg className={styles.mapControlSvg} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
     {expanded ? (
-      <>
-        <path d="M15 15 4 22" className={styles.mapControlLine} />
-        <path d="M4 22 11.5 15.7 M4 22 8.3 20.7" className={styles.mapControlHead} />
-        <path d="M9 9 20 2" className={styles.mapControlLine} />
-        <path d="M20 2 15.7 8.3 M20 2 12.5 3.3" className={styles.mapControlHead} />
-      </>
+      <path d="M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5" className={styles.mapControlLine} />
     ) : (
-      <>
-        <path d="M4 2 16 10" className={styles.mapControlLine} />
-        <path d="M16 10 8.5 3.7 M16 10 11.9 8.7" className={styles.mapControlHead} />
-        <path d="m20 22-12-8" className={styles.mapControlLine} />
-        <path d="M8 14 12.3 20.3 M8 14 15.6 15.3" className={styles.mapControlHead} />
-      </>
+      <path d="M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6" className={styles.mapControlLine} />
     )}
   </svg>
 );
