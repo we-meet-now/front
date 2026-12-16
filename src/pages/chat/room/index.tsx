@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { useQueryClient } from '@tanstack/react-query';
+
 import type { EnterRoomResponse } from '@/api/chat/room';
 import { ApiError } from '@/api/client';
 import { useGuestUsernameQuery, useUserInfoQuery } from '@/api/query/auth';
-import { useEnterRoomQuery, useLeaveChatRoomMutation, useMyChatRoomsQuery } from '@/api/query/chat';
+import {
+  MY_CHAT_ROOMS_KEY,
+  useEnterRoomQuery,
+  useLeaveChatRoomMutation,
+  useMyChatRoomsQuery,
+} from '@/api/query/chat';
 import { type StompMessage, useStompChat } from '@/hooks/useStompChat';
 import { type Message, chatStore } from '@/store/chat-store';
 import { ActionSheet } from '@/ui/action-sheet/action-sheet';
@@ -179,8 +186,11 @@ export const ChatRoomPage = () => {
   const enterData = enterRoomQuery.data;
   // 방 이름은 내 모임 목록에서 찾는다 (게스트도 게스트 토큰으로 목록을 받는다). 없으면 기본 이름을 보여준다
   const { data: myRooms } = useMyChatRoomsQuery();
-  const myRoom = myRooms?.find(({ chatRoom }) => chatRoom.chatRoomId === chatRoomId)?.chatRoom;
+  const myRoomItem = myRooms?.find(({ chatRoom }) => chatRoom.chatRoomId === chatRoomId);
+  const myRoom = myRoomItem?.chatRoom;
   const roomName = myRoom?.chatRoomNm ?? '채팅방';
+  // 서버가 지금 참여 중(useYn='Y')인 인원을 센 값. 목록에 방이 없거나 값이 빠지면 인원은 표시하지 않는다
+  const participantCount = myRoomItem?.participantCount;
   // 초대 코드는 내 모임 목록 값을 우선 쓰고, 목록에 없으면 초대 링크로 들어온 주소의 code를 쓴다
   const enterCode = myRoom?.enterCode || searchParams.get('code');
   // 이름을 아직 받지 못했을 때 대신 보여줄 값
@@ -210,6 +220,7 @@ export const ChatRoomPage = () => {
   const bottomZoneRef = useRef<HTMLDivElement>(null);
   const [isNearBottom, setIsNearBottom] = useState(true);
   const nextIdRef = useRef(300);
+  const queryClient = useQueryClient();
 
   const {
     messages: stompMessages,
@@ -268,16 +279,25 @@ export const ChatRoomPage = () => {
     });
   }, []);
 
+  // 입장하면서 참여자로 등록될 수 있어, 입장 전에 받아 둔 목록의 참여 인원을 입장 후 다시 맞춘다
+  useEffect(() => {
+    if (enterRoomQuery.isSuccess) queryClient.invalidateQueries({ queryKey: MY_CHAT_ROOMS_KEY });
+  }, [enterRoomQuery.isSuccess, queryClient]);
+
   // STOMP 수신 메시지 → store에 추가 (내 CHAT 메시지는 이미 로컬에 추가됐으므로 skip)
   useEffect(() => {
     if (stompMessages.length === 0) return;
     const latest = stompMessages[stompMessages.length - 1];
     if (isRepeatedEnter(latest, presentSendersRef.current)) return;
+    // 누가 새로 들어오거나 나가면 참여 인원이 바뀌므로 목록을 다시 받는다
+    if (latest.chatType === 'ENTER' || latest.chatType === 'LEAVE') {
+      queryClient.invalidateQueries({ queryKey: MY_CHAT_ROOMS_KEY });
+    }
     const me = { userId: myIdentityUserId, username: myIdentityUsername };
     if (latest.chatType === 'CHAT' && isMyMessage(latest, me)) return;
     const msg = stompMsgToMessage(latest, nextIdRef.current++, me);
     if (msg) chatStore.addMessage(msg);
-  }, [stompMessages, myIdentityUserId, myIdentityUsername]);
+  }, [stompMessages, myIdentityUserId, myIdentityUsername, queryClient]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -375,7 +395,12 @@ export const ChatRoomPage = () => {
         <>
           <AppBar
             title={roomName}
-            subTitle={isConnected ? '6명 참여 중 · 연결됨' : '6명 참여 중 · 오프라인'}
+            subTitle={[
+              participantCount != null && `${participantCount}명 참여 중`,
+              isConnected ? '연결됨' : '오프라인',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             showBackButton
             // 회원은 채팅 목록으로 돌아간다. 탭 이동·모임 생성 단계가 히스토리에 쌓여 있어 -1로는 엉뚱한 화면이 나온다.
             // 게스트는 나가면 대화를 이어갈 수 없으므로 로그인 유도 바텀시트를 띄운다
