@@ -1,4 +1,4 @@
-import { style } from '@vanilla-extract/css';
+import { keyframes, style } from '@vanilla-extract/css';
 
 import { vars } from '@/ui/theme.css';
 
@@ -99,6 +99,45 @@ export const alarmBadge = style({
   alignItems: 'center',
   justifyContent: 'center',
   lineHeight: 1,
+});
+
+/* ── 내 위치로 이동 버튼 (알람 버튼 바로 아래) ── */
+export const locateButton = style({
+  position: 'absolute',
+  top: 130,
+  right: 16,
+  zIndex: 10,
+  width: 48,
+  height: 48,
+  padding: 0,
+  borderRadius: '50%',
+  backgroundColor: vars.color.white,
+  border: `1.5px solid ${vars.color.grey300}`,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  cursor: 'pointer',
+  boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
+  selectors: {
+    '&:disabled': { cursor: 'default' },
+  },
+});
+
+const pulse = keyframes({
+  '0%, 100%': { opacity: 1 },
+  '50%': { opacity: 0.3 },
+});
+
+export const locateIcon = style({
+  width: 24,
+  height: 24,
+  color: vars.color.grey700,
+});
+
+/* 위치를 찾는 동안 아이콘을 파란색으로 깜빡여 진행 중임을 보여준다 */
+export const locateIconActive = style({
+  color: vars.color.blue500,
+  animation: `${pulse} 1s ease-in-out infinite`,
 });
 
 /* ── 지도 영역 ── */
