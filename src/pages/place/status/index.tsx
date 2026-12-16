@@ -9,6 +9,7 @@ import {
 } from '@/api/create-meeting/middle-point';
 import {
   createMiddleStart,
+  deleteMiddleStart,
   ensureMiddleIdentity,
   getMiddleCraft,
   updateMiddleStart,
@@ -415,10 +416,13 @@ export const GuestStatusPage = () => {
   const [isMapExpanded, setMapExpanded] = useState(false);
   const [showLocationError, setShowLocationError] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
+  const [isCreator, setIsCreator] = useState(false);
+  const [memberToRemove, setMemberToRemove] = useState<Member | null>(null);
+  const [isRemovingMember, setIsRemovingMember] = useState(false);
   const presenceCreatedRef = useRef(false);
 
   const applyCraftData = useCallback(
-    (starts: Awaited<ReturnType<typeof getMiddleCraft>>['data']['starts']) => {
+    (starts: Awaited<ReturnType<typeof getMiddleCraft>>['data']['starts'], creator: boolean) => {
       const localNickname = loadGuestProfile().nickname;
       const mapped = starts.map((start, index) => ({
         startId: start.startId,
@@ -428,7 +432,12 @@ export const GuestStatusPage = () => {
         isMe:
           start.mine || (!start.mine && !!localNickname && start.userNickname === localNickname),
       }));
-      setMembers(mapped.some((member) => member.isMe) ? mapped : [createMe(), ...mapped]);
+      setIsCreator(creator);
+      setMembers(
+        mapped.some((member) => member.isMe) || presenceCreatedRef.current
+          ? mapped
+          : [createMe(), ...mapped],
+      );
     },
     [],
   );
@@ -443,6 +452,8 @@ export const GuestStatusPage = () => {
       starts.some((start) => start.mine) ||
       (!!localNickname && starts.some((start) => start.userNickname === localNickname));
 
+    if (alreadyRegistered) presenceCreatedRef.current = true;
+
     if (localNickname && !alreadyRegistered && !presenceCreatedRef.current) {
       presenceCreatedRef.current = true;
       await createMiddleStart(craftId, {
@@ -450,11 +461,11 @@ export const GuestStatusPage = () => {
         userRoadAddress: NO_LOCATION,
       });
       const updatedResponse = await getMiddleCraft(craftId);
-      applyCraftData(updatedResponse.data.starts);
+      applyCraftData(updatedResponse.data.starts, updatedResponse.data.craft.isCreator);
       return;
     }
 
-    applyCraftData(starts);
+    applyCraftData(starts, response.data.craft.isCreator);
   }, [applyCraftData, craftId]);
 
   const handleCraftChanged = useCallback(() => {
@@ -566,6 +577,22 @@ export const GuestStatusPage = () => {
       await refreshCraft();
     } catch {
       setRequestError('출발장소를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    }
+  };
+
+  const handleRemoveMember = async () => {
+    if (!craftId || !memberToRemove?.startId || !isCreator || isRemovingMember) return;
+
+    setIsRemovingMember(true);
+    try {
+      await ensureMiddleIdentity();
+      await deleteMiddleStart(craftId, memberToRemove.startId);
+      setMemberToRemove(null);
+      await refreshCraft();
+    } catch {
+      setRequestError('참여자를 퇴장시키지 못했어요. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setIsRemovingMember(false);
     }
   };
 
@@ -729,6 +756,14 @@ export const GuestStatusPage = () => {
               >
                 수정
               </button>
+            ) : isCreator && m.startId ? (
+              <button
+                type="button"
+                className={styles.memberRemoveButton}
+                onClick={() => setMemberToRemove(m)}
+              >
+                퇴장
+              </button>
             ) : null}
           </div>
         ))}
@@ -787,6 +822,39 @@ export const GuestStatusPage = () => {
             placeholder="닉네임 입력"
             autoFocus
           />
+        </Popup>
+      )}
+      {memberToRemove && (
+        <Popup
+          title="참여자 퇴장"
+          subtitle={`${memberToRemove.name}님을 이 모임에서 퇴장시킬까요?`}
+          onClose={() => {
+            if (!isRemovingMember) setMemberToRemove(null);
+          }}
+          footer={
+            <div className={styles.memberRemoveActions}>
+              <button
+                type="button"
+                className={styles.memberRemoveCancelButton}
+                disabled={isRemovingMember}
+                onClick={() => setMemberToRemove(null)}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                className={styles.memberRemoveConfirmButton}
+                disabled={isRemovingMember}
+                onClick={() => void handleRemoveMember()}
+              >
+                {isRemovingMember ? '퇴장 처리 중' : '퇴장시키기'}
+              </button>
+            </div>
+          }
+        >
+          <p className={styles.helperText}>
+            퇴장 후에도 해당 참여자는 공유 링크로 다시 참여할 수 있어요.
+          </p>
         </Popup>
       )}
       {requestError && <Toast title={requestError} onClose={() => setRequestError(null)} />}
