@@ -23,7 +23,27 @@ import { formatStationName, toBoxPosition } from '../midpoint-calc';
 
 import * as styles from '../page.css';
 
-const SHARE_URL = 'wemeettalk.com/meet/abc123/midpoint';
+/**
+ * 카카오맵 '지도 바로가기' 링크. 앱이 설치돼 있으면 카카오맵, 없으면 웹 지도로 열린다.
+ * 장소 ID가 있으면 `map.kakao.com/link/map/{id}`로 짧게 만들고,
+ * 없으면 이름·좌표로 만든다 (이름이 길면 인코딩돼 링크가 길어지므로 차선책).
+ */
+const buildKakaoMapUrl = ({
+  placeUrl,
+  name,
+  lat,
+  lng,
+}: {
+  placeUrl?: string;
+  name: string;
+  lat: number;
+  lng: number;
+}) => {
+  // place_url 형식: http://place.map.kakao.com/{장소ID}
+  const placeId = placeUrl?.match(/place\.map\.kakao\.com\/(\d+)/)?.[1];
+  if (placeId) return `https://map.kakao.com/link/map/${placeId}`;
+  return `https://map.kakao.com/link/map/${encodeURIComponent(name)},${lat},${lng}`;
+};
 
 /** 중간위치 화면은 목적지 종류를 아직 고르기 전이라 기본값인 지하철역으로 찾는다. */
 const MEETING_TYPE = '지하철' as const;
@@ -56,6 +76,14 @@ export const GuestMidpointPage = () => {
 
   const station = data?.recommended_station;
   const midpointName = station ? formatStationName(station.name) : '';
+  const shareUrl = station
+    ? buildKakaoMapUrl({
+        placeUrl: station.url,
+        name: midpointName,
+        lat: station.lat,
+        lng: station.lng,
+      })
+    : '';
 
   const results = useMemo(() => {
     if (!data || !request) return [];
@@ -227,7 +255,7 @@ export const GuestMidpointPage = () => {
         <ShareSheet
           title="중간위치 공유하기"
           message={`[위밋톡] 모두를 위한 최적의 위치는? ${midpointName} 근처예요!`}
-          url={SHARE_URL}
+          url={shareUrl}
           onClose={() => setSheetOpen(false)}
           onCopied={() => setToast('복사되었어요')}
           onCopyFailed={() => setToast('복사에 실패했어요')}
