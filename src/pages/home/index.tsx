@@ -53,7 +53,8 @@ export const HomePage = () => {
 
         const center = new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng);
         const map = new kakao.maps.Map(mapRef.current, { center, level: DEFAULT_LEVEL });
-        map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+        // 세로로 가운데(RIGHT)에 두면 키가 작은 화면(iPhone SE 등)에서 알림 버튼과 겹치므로 우하단에 둔다
+        map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.BOTTOMRIGHT);
         // 지도 빈 곳을 누르면 가게 정보 카드를 닫는다
         kakao.maps.event.addListener(map, 'click', () => setSelectedPlace(null));
 

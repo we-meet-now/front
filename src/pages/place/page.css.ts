@@ -407,24 +407,14 @@ export const mapExpandButton = style({
 });
 
 export const mapControlSvg = style({
-  width: 26,
-  height: 26,
+  width: 20,
+  height: 20,
   display: 'block',
-});
-
-export const mapControlSvgCollapse = style({
-  transform: 'rotateY(180deg)',
+  flexShrink: 0,
+  overflow: 'visible',
 });
 
 export const mapControlLine = style({
-  fill: 'none',
-  stroke: vars.color.grey900,
-  strokeWidth: 2,
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round',
-});
-
-export const mapControlHead = style({
   fill: 'none',
   stroke: vars.color.grey900,
   strokeWidth: 2,
@@ -938,35 +928,15 @@ export const shareLink = style({
   wordBreak: 'break-all',
 });
 
-export const shareButtons = style({
-  display: 'flex',
-  gap: 10,
-  marginTop: 8,
-});
-
-export const shareIconButton = style({
-  flex: 1,
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  gap: 6,
-  padding: '14px 8px',
-  border: `1px solid ${vars.color.grey200}`,
-  borderRadius: 12,
-  backgroundColor: vars.color.white,
-  cursor: 'pointer',
-  fontSize: 22,
-  transition: '120ms',
-  selectors: {
-    '&:active': { backgroundColor: vars.color.grey100 },
+/** 장소 정보가 담긴 긴 공유 링크는 한 줄로 줄여 보여준다 (복사는 전체 링크로 된다) */
+export const shareLinkTruncated = style([
+  shareLink,
+  {
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   },
-});
-
-export const shareIconLabel = style({
-  fontSize: vars.fontSize.xxs,
-  color: vars.color.grey500,
-  fontWeight: vars.fontWeight.medium,
-});
+]);
 
 export const smallButton = style({
   height: 36,
@@ -1005,6 +975,7 @@ export const outlineButton = style({
   selectors: {
     '&:hover': { opacity: 0.9 },
     '&:active': { backgroundColor: vars.color.grey100 },
+    '&:disabled': { opacity: 0.4, cursor: 'not-allowed' },
   },
 });
 

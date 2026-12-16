@@ -40,6 +40,7 @@ export const GuestSharePage = () => {
   const [isCreatingCraft, setCreatingCraft] = useState(!routeCraftId);
   const [isSubmitting, setSubmitting] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
+  const [copyMessage, setCopyMessage] = useState<string | null>(null);
   const [isInviteLoading, setInviteLoading] = useState(!!routeCraftId);
   const [isNicknameOpen, setNicknameOpen] = useState(false);
   // null이면 아직 사용자가 고르거나 입력하지 않은 상태 → 추천 목록 첫 번째를 쓴다
@@ -161,7 +162,10 @@ export const GuestSharePage = () => {
   };
 
   const handleCopy = (text: string) => {
-    navigator.clipboard.writeText(text).catch(() => {});
+    navigator.clipboard
+      .writeText(text)
+      .then(() => setCopyMessage('링크를 복사했어요. 함께 만날 사람들에게 보내 보세요'))
+      .catch(() => setCopyMessage('링크 복사에 실패했어요. 잠시 후 다시 시도해 주세요'));
   };
 
   if (routeCraftId && (isInviteLoading || isNicknameOpen)) {
@@ -257,27 +261,13 @@ export const GuestSharePage = () => {
               className={styles.outlineButton}
               style={{ marginTop: 12, height: 38, fontSize: 13.5 }}
               onClick={() => handleCopy(shareLink)}
+              disabled={!craftId}
             >
               링크 복사하기
             </button>
           </div>
-
-          <div className={styles.sectionTitle}>공유하기</div>
-          <div className={styles.shareButtons}>
-            <button className={styles.shareIconButton}>
-              <span>💬</span>
-              <span className={styles.shareIconLabel}>카카오톡</span>
-            </button>
-            <button className={styles.shareIconButton}>
-              <span>📤</span>
-              <span className={styles.shareIconLabel}>다른 앱</span>
-            </button>
-            <button className={styles.shareIconButton} onClick={() => handleCopy(shareLink)}>
-              <span>🔗</span>
-              <span className={styles.shareIconLabel}>링크 복사</span>
-            </button>
-          </div>
         </div>
+        {copyMessage && <Toast title={copyMessage} onClose={() => setCopyMessage(null)} />}
       </PageLayout>
     );
   }

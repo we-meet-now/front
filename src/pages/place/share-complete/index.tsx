@@ -1,26 +1,53 @@
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { type PlaceSearchType } from '@/api/create-meeting/place';
 import { AppBar } from '@/ui/appbar/app-bar';
 import { PageLayout } from '@/ui/layout/page-layout';
+import { Toast } from '@/ui/toast/toast';
+
+import { loadGuestProfile, loadMidpoint, loadSelectedPlaces } from '../guest-session';
+import { createSharedPlacesLink } from '../shared-places-link';
 
 import * as styles from '../page.css';
 
-const mockLink = 'wemeettalk.com/meet/abc123/places';
+const DEFAULT_NICKNAME = '익명이';
 
 export const GuestShareCompletePage = () => {
   const navigate = useNavigate();
-  const rawPlaces = sessionStorage.getItem('guest_selected_places');
-  const selectedPlaces: PlaceSearchType[] = rawPlaces ? JSON.parse(rawPlaces) : [];
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const handleCopy = (text: string) => {
-    navigator.clipboard.writeText(text).catch(() => {});
-  };
+  const selectedPlaces = useMemo(() => loadSelectedPlaces(), []);
+  const nickname = loadGuestProfile().nickname ?? DEFAULT_NICKNAME;
+  const midpoint = loadMidpoint();
+
+  // 받는 사람이 링크를 열면 내가 고른 장소가 그대로 보인다
+  const shareLink = useMemo(
+    () =>
+      selectedPlaces.length > 0
+        ? createSharedPlacesLink({ nickname, midpoint, places: selectedPlaces })
+        : null,
+    [nickname, midpoint, selectedPlaces],
+  );
 
   const previewText =
     selectedPlaces.length > 0
       ? `[위밋톡] 어디가 좋은지 골라줘!\n후보 장소: ${selectedPlaces.map((p) => p.name).join(', ')}`
       : '[위밋톡] 어디가 좋은지 골라줘!';
+
+  const handleCopy = () => {
+    if (!shareLink) return;
+    navigator.clipboard
+      .writeText(`${previewText}\n${shareLink}`)
+      .then(() => setToastMessage('메시지를 복사했어요. 친구에게 붙여넣어 보내 보세요'))
+      .catch(() => setToastMessage('메시지 복사에 실패했어요. 잠시 후 다시 시도해 주세요'));
+  };
+
+  const handlePreview = () => {
+    if (!shareLink) return;
+    const { pathname, search } = new URL(shareLink);
+    // 미리보기로 들어간 경우에만 상대방 화면에서 뒤로가기를 보여준다
+    navigate(`${pathname}${search}`, { state: { preview: true } });
+  };
 
   return (
     <PageLayout
@@ -46,7 +73,7 @@ export const GuestShareCompletePage = () => {
           어디가 좋은지 물어보세요!
         </h2>
         <p className={styles.helperText} style={{ marginBottom: 20 }}>
-          선택한 장소를 모두에게 전달해 보세요
+          메시지를 복사해 함께 만날 사람들에게 보내 보세요
         </p>
 
         <div className={styles.shareCard}>
@@ -61,49 +88,33 @@ export const GuestShareCompletePage = () => {
           >
             {previewText}
           </p>
-          <p className={styles.shareLink}>{mockLink}</p>
+          {shareLink ? (
+            <p className={styles.shareLinkTruncated} title={shareLink}>
+              {shareLink}
+            </p>
+          ) : (
+            <p className={styles.helperText} style={{ marginTop: 10 }}>
+              선택한 장소가 없어요. 이전 화면에서 장소를 골라 주세요
+            </p>
+          )}
           <button
             className={styles.outlineButton}
             style={{ marginTop: 12, height: 38, fontSize: 13.5 }}
-            onClick={() => handleCopy(`${previewText}\n${mockLink}`)}
+            onClick={handleCopy}
+            disabled={!shareLink}
           >
             메시지 복사하기
           </button>
         </div>
 
-        <div className={styles.sectionTitle}>공유하기</div>
-        <div className={styles.shareButtons}>
-          <button className={styles.shareIconButton}>
-            <span>💬</span>
-            <span className={styles.shareIconLabel}>카카오톡</span>
+        {shareLink && (
+          <button className={styles.textButton} onClick={handlePreview}>
+            상대방이 보게 될 화면 미리보기
           </button>
-          <button className={styles.shareIconButton}>
-            <span>📤</span>
-            <span className={styles.shareIconLabel}>다른 앱</span>
-          </button>
-        </div>
-
-        <button className={styles.textButton} onClick={() => navigate('/place/shared-result')}>
-          상대방이 보게 될 화면 미리보기
-        </button>
-
-        {/* <div className={styles.divider} /> */}
-
-        {/* 위밋톡 가입 유도 CTA */}
-        {/* <div className={styles.ctaBanner}>
-          <p className={styles.ctaTitle}>채팅방에서 투표로 정해볼까요?</p>
-          <p className={styles.ctaDesc}>
-            모임을 만들면 AI 매니저가 일정·장소·정산까지 도와드려요
-          </p>
-          <button
-            className={styles.primaryButton}
-            style={{ height: 42, fontSize: 13.5 }}
-            onClick={() => navigate('/register')}
-          >
-            위밋톡 시작하기
-          </button>
-        </div> */}
+        )}
       </div>
+
+      {toastMessage && <Toast title={toastMessage} onClose={() => setToastMessage(null)} />}
     </PageLayout>
   );
 };
