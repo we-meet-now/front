@@ -87,7 +87,8 @@ export const GuestSharePage = () => {
     if (craftId) return;
 
     let active = true;
-    createMiddleCraft()
+    ensureMiddleIdentity()
+      .then(() => createMiddleCraft())
       .then((response) => {
         if (!active) return;
         setCraftId(response.data.craft.craftId);

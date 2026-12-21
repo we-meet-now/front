@@ -30,6 +30,7 @@ export type MiddleCraft = {
   destLat: string | null;
   destLng: string | null;
   destPlaceUrl: string | null;
+  isCreator: boolean;
 };
 
 export type MiddleCraftDetail = {
@@ -62,6 +63,7 @@ export const createMiddleCraft = (): Promise<ApiResponse<MiddleCraftDetail>> =>
   apiClient(`${craftPath}`, {
     method: 'POST',
     baseUrl: AUTH_URL,
+    auth: true,
   });
 
 export const getMiddleCraft = (craftId: string): Promise<ApiResponse<MiddleCraftDetail>> =>

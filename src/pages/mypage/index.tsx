@@ -4,6 +4,7 @@ import { useUserInfoQuery } from '@/api/query/auth';
 import { AppBar } from '@/ui/appbar/app-bar';
 import { GNB } from '@/ui/gnb/gnb';
 import { PageLayout } from '@/ui/layout/page-layout';
+import { UserAvatar } from '@/ui/user-avatar/user-avatar';
 
 import * as styles from './page.css';
 
@@ -27,13 +28,11 @@ export const MyPage = () => {
       {/* 프로필 영역 */}
       <div className={styles.profileSection}>
         <div className={styles.avatarWrapper}>
-          <div className={styles.avatar}>
-            {userInfo?.data.imgUrl ? (
-              <img className={styles.avatarImage} src={userInfo.data.imgUrl} alt="" />
-            ) : (
-              '👤'
-            )}
-          </div>
+          <UserAvatar
+            imageUrl={userInfo?.data.imgUrl}
+            alt="프로필 이미지"
+            className={styles.avatarImage}
+          />
           <div className={styles.editBadge}>✏️</div>
         </div>
         <div className={styles.userName}>{userInfo?.data.username ?? '-'}</div>

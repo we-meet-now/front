@@ -736,6 +736,69 @@ export const memberActionButton = style({
   },
 });
 
+export const memberRemoveButton = style({
+  height: 32,
+  padding: '0 12px',
+  border: `1px solid ${vars.color.grey200}`,
+  borderRadius: 16,
+  backgroundColor: vars.color.white,
+  color: vars.color.grey600,
+  fontSize: vars.fontSize.xxs,
+  fontWeight: vars.fontWeight.medium,
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
+  selectors: {
+    '&:hover': {
+      borderColor: '#ef4444',
+      color: '#ef4444',
+    },
+  },
+});
+
+export const memberRemoveActions = style({
+  display: 'flex',
+  width: '100%',
+  gap: 8,
+});
+
+export const memberRemoveCancelButton = style({
+  height: 44,
+  flex: 1,
+  padding: '0 16px',
+  border: `1px solid ${vars.color.grey200}`,
+  borderRadius: 12,
+  backgroundColor: vars.color.white,
+  color: vars.color.grey700,
+  fontSize: vars.fontSize.s,
+  fontWeight: vars.fontWeight.medium,
+  cursor: 'pointer',
+  selectors: {
+    '&:disabled': {
+      opacity: 0.6,
+      cursor: 'not-allowed',
+    },
+  },
+});
+
+export const memberRemoveConfirmButton = style({
+  height: 44,
+  flex: 1,
+  padding: '0 16px',
+  border: 'none',
+  borderRadius: 12,
+  backgroundColor: '#ef4444',
+  color: vars.color.white,
+  fontSize: vars.fontSize.s,
+  fontWeight: vars.fontWeight.bold,
+  cursor: 'pointer',
+  selectors: {
+    '&:disabled': {
+      opacity: 0.6,
+      cursor: 'not-allowed',
+    },
+  },
+});
+
 export const chipRow = style({
   display: 'flex',
   gap: 8,
