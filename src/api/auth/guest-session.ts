@@ -154,5 +154,6 @@ export const revokeGuestSession = async () => {
 export const startMemberSession = (accessToken: string, refreshToken: string) => {
   localStorage.setItem(LOCAL_STORAGE.ACCESS_TOKEN, accessToken);
   localStorage.setItem(LOCAL_STORAGE.REFRESH_TOKEN, refreshToken);
+  window.dispatchEvent(new Event('wemeet:session-changed'));
   void revokeGuestSession();
 };

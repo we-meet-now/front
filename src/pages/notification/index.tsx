@@ -1,126 +1,78 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
-import BellOffIcon from '@/assets/icons/bell-off.svg?react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { deleteChatNotification, getChatNotifications } from '@/api/chat/notifications';
 import TrashIcon from '@/assets/icons/trash.svg?react';
 import { ActionSheet } from '@/ui/action-sheet/action-sheet';
 import { NotificationCard } from '@/ui/notification-card/notification-card';
 
 import * as styles from './page.css';
 
-type Notification = {
-  id: number;
-  type: '수정' | '추가' | '리마인드' | '삭제';
-  roomName: string;
-  date: string;
-  message: string;
-};
-
-const INITIAL_NOTIFICATIONS: Notification[] = [
-  {
-    id: 1,
-    type: '수정',
-    roomName: '대학 동기 모임',
-    date: '3월 29일',
-    message: '일정이 변경되었습니다.',
-  },
-  {
-    id: 2,
-    type: '추가',
-    roomName: '대학 동기 모임',
-    date: '3월 29일',
-    message: '사진을 확인하러 가볼까요?',
-  },
-  {
-    id: 3,
-    type: '리마인드',
-    roomName: '대학 동기 모임',
-    date: '3월 29일',
-    message: '모임 하루전입니다.',
-  },
-  {
-    id: 4,
-    type: '리마인드',
-    roomName: '대학 동기 모임',
-    date: '3월 29일',
-    message: '모임 하루전입니다.',
-  },
-  {
-    id: 5,
-    type: '추가',
-    roomName: '대학 동기 모임',
-    date: '3월 29일',
-    message: '사진을 확인하러 가볼까요?',
-  },
-  {
-    id: 6,
-    type: '수정',
-    roomName: '대학 동기 모임',
-    date: '3월 29일',
-    message: '일정이 변경되었습니다.',
-  },
-  {
-    id: 7,
-    type: '삭제',
-    roomName: '대학 동기 모임',
-    date: '3월 29일',
-    message: '모임이 취소되었습니다.',
-  },
-  {
-    id: 8,
-    type: '리마인드',
-    roomName: '대학 동기 모임',
-    date: '3월 29일',
-    message: '모임 하루전입니다.',
-  },
-  {
-    id: 9,
-    type: '리마인드',
-    roomName: '대학 동기 모임',
-    date: '3월 29일',
-    message: '모임 하루전입니다.',
-  },
-];
+const KEY = ['chat-notifications'];
 
 export const NotificationPage = () => {
-  const [notifications, setNotifications] = useState<Notification[]>(INITIAL_NOTIFICATIONS);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const {
+    data: notifications,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: KEY,
+    queryFn: getChatNotifications,
+  });
+  const deletion = useMutation({
+    mutationFn: deleteChatNotification,
+    onSuccess: () => {
+      setSelectedId(null);
+      void queryClient.invalidateQueries({ queryKey: KEY });
+    },
+  });
 
-  const selectedNoti = notifications.find((n) => n.id === selectedId);
-
-  const handleDelete = () => {
-    if (selectedId === null) return;
-    setNotifications((prev) => prev.filter((n) => n.id !== selectedId));
-    setSelectedId(null);
-  };
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'CHAT_NOTIFICATION')
+        void queryClient.invalidateQueries({ queryKey: KEY });
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [queryClient]);
 
   return (
     <>
       <div className={styles.list}>
-        {notifications.map((noti) => (
+        {isLoading && <p>알림을 불러오는 중이에요.</p>}
+        {isError && (
+          <div role="alert">
+            알림을 불러오지 못했어요. <button onClick={() => void refetch()}>다시 시도</button>
+          </div>
+        )}
+        {notifications?.length === 0 && <p>새 알림이 없어요.</p>}
+        {notifications?.map((noti) => (
           <NotificationCard
             key={noti.id}
-            type={noti.type}
+            type="채팅"
             roomName={noti.roomName}
-            date={noti.date}
-            message={noti.message}
+            date={new Date(noti.createdAt).toLocaleString('ko-KR')}
+            message={`${noti.senderName}: ${noti.message}`}
+            onOpen={() => navigate(`/room/${noti.chatRoomId}/chat`)}
             onMoreClick={() => setSelectedId(noti.id)}
           />
         ))}
+        {deletion.isError && <p role="alert">알림을 삭제하지 못했어요. 다시 시도해 주세요.</p>}
       </div>
-
       {selectedId !== null && (
         <ActionSheet
           items={[
             {
               icon: <TrashIcon width={22} height={22} />,
               label: '삭제하기',
-              onClick: handleDelete,
-            },
-            {
-              icon: <BellOffIcon width={22} height={22} />,
-              label: '알림 끄기',
-              desc: selectedNoti ? `${selectedNoti.roomName} 알림을 끕니다.` : '',
-              onClick: () => setSelectedId(null),
+              onClick: () => deletion.mutate(selectedId),
             },
           ]}
           onClose={() => setSelectedId(null)}

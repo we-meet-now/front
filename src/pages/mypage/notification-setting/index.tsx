@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import {
+  disableChatPush,
+  enableChatPush,
+  getPushSubscription,
+  syncChatPush,
+} from '@/api/chat/notifications';
 import { AppBar } from '@/ui/appbar/app-bar';
 import { GNB } from '@/ui/gnb/gnb';
 import { PageLayout } from '@/ui/layout/page-layout';
@@ -55,7 +61,6 @@ type Settings = {
   remind_participation: boolean;
   remind_scheduleChange: boolean;
   remind_scheduleDelete: boolean;
-  chat_allMessages: boolean;
   chat_sound: boolean;
   chat_ringtone: boolean;
   chat_vibration: boolean;
@@ -97,7 +102,6 @@ const DEFAULT: Settings = {
   remind_participation: true,
   remind_scheduleChange: true,
   remind_scheduleDelete: true,
-  chat_allMessages: true,
   chat_sound: true,
   chat_ringtone: false,
   chat_vibration: true,
@@ -271,10 +275,16 @@ const ChatSection = ({
   s,
   toggle,
   set,
+  pushEnabled,
+  pushBusy,
+  onPushToggle,
 }: {
   s: Settings;
   toggle: (k: keyof Settings) => void;
   set: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
+  pushEnabled: boolean;
+  pushBusy: boolean;
+  onPushToggle: () => void;
 }) => (
   <>
     <div className={styles.sectionGroupHeader}>
@@ -282,7 +292,15 @@ const ChatSection = ({
     </div>
     <div className={styles.sectionRow}>
       <span className={styles.sectionTitle}>일반 메시지 알림</span>
-      <Switch on={s.chat_allMessages} onToggle={() => toggle('chat_allMessages')} />
+      <button
+        className={styles.optionButton}
+        type="button"
+        disabled={pushBusy}
+        aria-pressed={pushEnabled}
+        onClick={onPushToggle}
+      >
+        {pushBusy ? '처리 중' : pushEnabled ? '켜짐 · 끄기' : '푸시 알림 켜기'}
+      </button>
     </div>
     <Row label="소리" on={s.chat_sound} onToggle={() => toggle('chat_sound')} sub />
     <Row label="알림음" on={s.chat_ringtone} onToggle={() => toggle('chat_ringtone')} sub />
@@ -394,6 +412,43 @@ export const NotificationSettingPage = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'map' | 'remind' | 'chat'>('map');
   const [s, setS] = useState<Settings>(DEFAULT);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    getPushSubscription()
+      .then(async (subscription) => {
+        if (subscription && Notification.permission === 'granted') await syncChatPush();
+        if (active) setPushEnabled(!!subscription && Notification.permission === 'granted');
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setPushEnabled(false);
+          setPushError(
+            error instanceof Error ? error.message : '푸시 알림 상태를 확인하지 못했어요.',
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const togglePush = async () => {
+    setPushBusy(true);
+    setPushError('');
+    try {
+      if (pushEnabled) await disableChatPush();
+      else await enableChatPush();
+      setPushEnabled(!pushEnabled);
+    } catch (error) {
+      setPushError(error instanceof Error ? error.message : '푸시 알림 설정에 실패했어요.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<HTMLDivElement>(null);
@@ -472,7 +527,19 @@ export const NotificationSettingPage = () => {
         </div>
         <div className={styles.divider} />
         <div ref={chatRef}>
-          <ChatSection s={s} toggle={toggle} set={set} />
+          {pushError && (
+            <p className={styles.sectionDesc} role="alert">
+              {pushError}
+            </p>
+          )}
+          <ChatSection
+            s={s}
+            toggle={toggle}
+            set={set}
+            pushEnabled={pushEnabled}
+            pushBusy={pushBusy}
+            onPushToggle={() => void togglePush()}
+          />
         </div>
       </div>
     </PageLayout>

@@ -52,6 +52,16 @@ export const message = style({
   paddingLeft: 2,
 });
 
+export const openButton = style([
+  message,
+  {
+    border: 0,
+    background: 'transparent',
+    textAlign: 'left',
+    cursor: 'pointer',
+  },
+]);
+
 export const moreButton = style({
   marginLeft: 'auto',
   padding: '0 2px',

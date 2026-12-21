@@ -1,6 +1,6 @@
 import * as styles from './notification-card.css';
 
-export type NotificationType = '수정' | '추가' | '리마인드' | '삭제' | '정산';
+export type NotificationType = '수정' | '추가' | '리마인드' | '삭제' | '정산' | '채팅';
 
 const BADGE_COLORS: Record<NotificationType, string> = {
   리마인드: '#22c55e',
@@ -8,6 +8,7 @@ const BADGE_COLORS: Record<NotificationType, string> = {
   수정: '#c0d4ec',
   삭제: '#e8a0a0',
   정산: '#f5e642',
+  채팅: '#3b82f6',
 };
 
 const BADGE_TEXT_COLORS: Record<NotificationType, string> = {
@@ -16,6 +17,7 @@ const BADGE_TEXT_COLORS: Record<NotificationType, string> = {
   수정: '#333333',
   삭제: '#333333',
   정산: '#333333',
+  채팅: '#ffffff',
 };
 
 export type NotificationCardProps = {
@@ -24,6 +26,7 @@ export type NotificationCardProps = {
   date: string;
   message: string;
   onMoreClick?: () => void;
+  onOpen?: () => void;
 };
 
 export const NotificationCard = ({
@@ -32,6 +35,7 @@ export const NotificationCard = ({
   date,
   message,
   onMoreClick,
+  onOpen,
 }: NotificationCardProps) => {
   return (
     <div className={styles.card}>
@@ -51,7 +55,13 @@ export const NotificationCard = ({
           ⋮
         </button>
       </div>
-      <p className={styles.message}>{message}</p>
+      {onOpen ? (
+        <button type="button" className={styles.openButton} onClick={onOpen}>
+          {message}
+        </button>
+      ) : (
+        <p className={styles.message}>{message}</p>
+      )}
     </div>
   );
 };
