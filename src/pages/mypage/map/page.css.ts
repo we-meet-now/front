@@ -31,10 +31,32 @@ export const card = style({
   borderRadius: 12,
   padding: 16,
   display: 'flex',
+  flexDirection: 'column',
+  gap: 12,
+});
+export const cardHeader = style({
+  display: 'flex',
   justifyContent: 'space-between',
   gap: 12,
 });
-export const placeName = style({ margin: '8px 0 0', overflowWrap: 'anywhere' });
+export const cardSummary = style({
+  flex: 1,
+  minWidth: 0,
+  padding: 0,
+  border: 0,
+  background: 'transparent',
+  color: 'inherit',
+  textAlign: 'left',
+  cursor: 'pointer',
+});
+export const editingCard = style({
+  borderColor: vars.color.blue500,
+  background: vars.color.blue50,
+  color: vars.color.blue900,
+  boxShadow: `0 0 0 1px ${vars.color.blue500}`,
+});
+export const placeName = style({ display: 'block', margin: '8px 0 0', overflowWrap: 'anywhere' });
+export const cardAddress = style({ display: 'block' });
 export const actions = style({ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 });
 export const primary = style({
   border: 0,
@@ -62,6 +84,11 @@ export const form = style({
   padding: 16,
   border: `1px solid ${vars.color.grey200}`,
   borderRadius: 12,
+});
+export const inlineForm = style({
+  padding: 0,
+  border: 0,
+  borderRadius: 0,
 });
 export const label = style({
   display: 'flex',
@@ -99,11 +126,5 @@ export const result = style({
   borderBottom: `1px solid ${vars.color.grey100}`,
   background: vars.color.white,
   cursor: 'pointer',
-});
-export const selected = style({
-  margin: 0,
-  fontSize: vars.fontSize.s,
-  color: vars.color.blue600,
-  overflowWrap: 'anywhere',
 });
 export const error = style({ margin: 0, color: '#c62828', fontSize: vars.fontSize.s });
