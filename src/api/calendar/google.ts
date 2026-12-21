@@ -1,0 +1,35 @@
+import { apiClient } from '../client';
+import { AUTH_URL } from '../config';
+
+type Response<T> = { statusCode: string; data: T; message: string };
+export type CalendarStatus = { connected: boolean; email: string | null };
+export type CalendarEvent = {
+  id: string;
+  calendar: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+};
+
+const options = { baseUrl: AUTH_URL, auth: true } as const;
+export const getCalendarStatus = () =>
+  apiClient<Response<CalendarStatus>>('/google-calendar/status', options);
+export const authorizeCalendar = () =>
+  apiClient<Response<{ url: string }>>('/google-calendar/authorize', {
+    ...options,
+    method: 'POST',
+  });
+export const connectCalendar = (code: string, state: string) =>
+  apiClient<Response<CalendarStatus>>('/google-calendar/connect', {
+    ...options,
+    method: 'POST',
+    body: { code, state },
+  });
+export const disconnectCalendar = () =>
+  apiClient<Response<null>>('/google-calendar/connection', { ...options, method: 'DELETE' });
+export const getCalendarEvents = (year: number, month: number, timezone: string) =>
+  apiClient<Response<{ events: CalendarEvent[] }>>(
+    `/google-calendar/events?${new URLSearchParams({ year: String(year), month: String(month), timezone })}`,
+    options,
+  );
