@@ -41,6 +41,7 @@ type RequestOptions = {
   body?: unknown;
   baseUrl?: string;
   auth?: boolean;
+  authToken?: string;
 };
 
 export const apiClient = async <T>(url: string, options?: RequestOptions): Promise<T> => {
@@ -59,11 +60,11 @@ export const apiClient = async <T>(url: string, options?: RequestOptions): Promi
     };
 
     // 회원 토큰이 우선이고, 초대 링크로 들어온 비회원은 게스트 토큰으로 호출한다
-    const token = options?.auth ? await getRequestAuthToken() : null;
+    const token = options?.auth ? (options.authToken ?? (await getRequestAuthToken())) : null;
     let res = await send(token);
 
     // 게스트 토큰이 거부되면 refreshToken으로 한 번만 갱신해서 다시 보낸다
-    if (res.status === 401 && token && !isLogin()) {
+    if (res.status === 401 && token && !options?.authToken && !isLogin()) {
       const nextToken = await refreshRejectedGuestToken(token);
       if (nextToken) res = await send(nextToken);
     }

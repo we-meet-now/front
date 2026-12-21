@@ -61,6 +61,15 @@ export const loginUser = (body: LoginRequest): Promise<LoginResponse> =>
     body,
   });
 
+export const logoutUser = (accessToken: string, refreshToken: string): Promise<{ statusCode: string; message: string }> =>
+  apiClient('/users/logout', {
+    method: 'POST',
+    baseUrl: AUTH_URL,
+    auth: true,
+    authToken: accessToken,
+    body: { refreshToken },
+  });
+
 export type UserInfo = {
   userId: number;
   username: string | null;

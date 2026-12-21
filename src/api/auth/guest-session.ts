@@ -157,3 +157,11 @@ export const startMemberSession = (accessToken: string, refreshToken: string) =>
   window.dispatchEvent(new Event('wemeet:session-changed'));
   void revokeGuestSession();
 };
+
+export const endMemberSession = () => {
+  localStorage.removeItem(LOCAL_STORAGE.ACCESS_TOKEN);
+  localStorage.removeItem(LOCAL_STORAGE.REFRESH_TOKEN);
+  clearGuestSession();
+  sessionStorage.clear();
+  window.dispatchEvent(new Event('wemeet:session-changed'));
+};
