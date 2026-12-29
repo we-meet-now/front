@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { friendDisplayName } from '@/api/auth/friends';
 import type { MyChatRoomItem } from '@/api/chat/room';
+import { useFriendsQuery } from '@/api/query/auth/friends';
 import { useLeaveChatRoomMutation, useMyChatRoomsQuery } from '@/api/query/chat';
 import { ActionSheet } from '@/ui/action-sheet/action-sheet';
 import { ConfirmPopup } from '@/ui/confirm-popup/confirm-popup';
@@ -73,6 +75,7 @@ export const ChatPage = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('chat');
   const { data: rooms, isPending, isError } = useMyChatRoomsQuery();
+  const friends = useFriendsQuery(activeTab === 'friends');
   const leaveMutation = useLeaveChatRoomMutation();
   // ⋮ 메뉴를 연 방 → 나가기 확인을 받는 방 순서로 넘어간다
   const [menuRoom, setMenuRoom] = useState<MyChatRoomItem | null>(null);
@@ -217,7 +220,35 @@ export const ChatPage = () => {
         ))}
       </div>
 
-      {activeTab === 'friends' && <div className={styles.emptyState}>향후 오픈 예정이에요.</div>}
+      {activeTab === 'friends' &&
+        (friends.isPending ? (
+          <div className={styles.emptyState}>친구 목록을 불러오는 중이에요.</div>
+        ) : friends.isError ? (
+          <div className={styles.emptyState} role="alert">
+            친구 목록을 불러오지 못했어요.
+            <button type="button" onClick={() => void friends.refetch()}>
+              다시 시도
+            </button>
+          </div>
+        ) : friends.data.length === 0 ? (
+          <div className={styles.emptyState}>아직 친구가 없어요.</div>
+        ) : (
+          <ul className={styles.friendList}>
+            {friends.data.map((friend) => {
+              const name = friendDisplayName(friend);
+              return (
+                <li className={styles.friendItem} key={friend.friendId}>
+                  <UserAvatar
+                    imageUrl={friend.friendImgUrl}
+                    alt={`${name} 프로필`}
+                    className={styles.friendAvatar}
+                  />
+                  <span className={styles.chatName}>{name}</span>
+                </li>
+              );
+            })}
+          </ul>
+        ))}
 
       {activeTab === 'chat' && (
         <>

@@ -34,6 +34,30 @@ export const chatList = style({
   paddingBottom: 88,
 });
 
+export const friendList = style({
+  display: 'flex',
+  flexDirection: 'column',
+  margin: 0,
+  padding: 0,
+  listStyle: 'none',
+});
+
+export const friendItem = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  padding: '14px 16px',
+  minWidth: 0,
+});
+
+export const friendAvatar = style({
+  width: 44,
+  height: 44,
+  flexShrink: 0,
+  borderRadius: '50%',
+  objectFit: 'cover',
+});
+
 export const chatItem = style({
   display: 'flex',
   alignItems: 'center',

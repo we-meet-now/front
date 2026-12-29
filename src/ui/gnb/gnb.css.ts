@@ -47,6 +47,30 @@ export const icon = style({
   color: 'inherit',
 });
 
+export const iconWrapper = style({
+  position: 'relative',
+  width: 24,
+  height: 24,
+});
+
+export const chatBadge = style({
+  position: 'absolute',
+  top: -5,
+  left: 16,
+  minWidth: 16,
+  height: 16,
+  padding: '0 4px',
+  boxSizing: 'border-box',
+  borderRadius: 8,
+  backgroundColor: vars.color.blue500,
+  color: vars.color.white,
+  fontSize: '10px',
+  fontWeight: vars.fontWeight.bold,
+  lineHeight: '16px',
+  textAlign: 'center',
+  whiteSpace: 'nowrap',
+});
+
 export const label = style({
   fontSize: vars.fontSize.xs,
 });
