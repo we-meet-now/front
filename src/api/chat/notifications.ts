@@ -10,12 +10,21 @@ export type ChatNotification = {
   senderName: string;
   message: string;
   createdAt: string;
+  readAt: string | null;
 };
 
-const request = <T>(path: string, method: 'GET' | 'POST' | 'DELETE' = 'GET', body?: unknown) =>
+const request = <T>(
+  path: string,
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 'GET',
+  body?: unknown,
+) =>
   apiClient<Response<T>>(`/notifications${path}`, { baseUrl: CHAT_URL, auth: true, method, body });
 
 export const getChatNotifications = async () => (await request<ChatNotification[]>('')).data;
+export const getUnreadChatNotificationCount = async () =>
+  (await request<{ count: number }>('/unread-count')).data.count;
+export const markChatNotificationRead = (id: number) => request<void>(`/${id}/read`, 'PUT');
+export const markAllChatNotificationsRead = () => request<void>('/read-all', 'PUT');
 export const deleteChatNotification = (id: number) => request<void>(`/${id}`, 'DELETE');
 
 const ensureSupported = () => {
