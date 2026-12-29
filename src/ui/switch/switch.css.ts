@@ -5,12 +5,20 @@ import { vars } from '../theme.css';
 export const track = style({
   width: 44,
   height: 24,
+  border: 0,
+  padding: 0,
   borderRadius: 12,
   backgroundColor: vars.color.grey300,
   position: 'relative',
   cursor: 'pointer',
   transition: 'background-color 180ms ease',
   flexShrink: 0,
+  selectors: {
+    '&:disabled': {
+      cursor: 'not-allowed',
+      opacity: 0.45,
+    },
+  },
 });
 
 export const trackOn = style({

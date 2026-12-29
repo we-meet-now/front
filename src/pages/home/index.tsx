@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { type MapSearchResult, type MapSearchScope, searchMapLocations } from '@/api/map/search';
+import { useUnreadHomeNotificationCount } from '@/api/query/home/notifications';
 import BellIcon from '@/assets/icons/bell.svg?react';
 import LocateIcon from '@/assets/icons/locate.svg?react';
 import { MapSearchSheet, type MapSearchStatus } from '@/ui/map-search-sheet/map-search-sheet';
@@ -19,9 +20,6 @@ import {
 import { type MarkerImages, createMarkerImages } from './marker-image';
 
 import * as styles from './page.css';
-
-// 목업: 읽지 않은 알림 수 (notification 페이지의 INITIAL_NOTIFICATIONS 개수와 동일)
-const UNREAD_COUNT = 9;
 
 // 현재 위치를 받지 못했을 때(권한 거부·미지원·시간 초과) 보여줄 위치: 강남역
 const DEFAULT_CENTER = { lat: 37.4979, lng: 127.0276 };
@@ -75,6 +73,7 @@ const placeMyLocationMarker = (
 
 export const HomePage = () => {
   const navigate = useNavigate();
+  const { data: unreadCount = 0 } = useUnreadHomeNotificationCount();
   const mapRef = useRef<HTMLDivElement>(null);
   const kakaoRef = useRef<Kakao | null>(null);
   const mapInstanceRef = useRef<KakaoMap | null>(null);
@@ -305,9 +304,13 @@ export const HomePage = () => {
       </div>
 
       {/* ── 알람 버튼 (플로팅) ── */}
-      <button className={styles.alarmButton} onClick={() => navigate('/notification')}>
+      <button
+        className={styles.alarmButton}
+        onClick={() => navigate('/notification')}
+        aria-label={`알림${unreadCount ? `, 읽지 않은 알림 ${unreadCount}건` : ''}`}
+      >
         <BellIcon className={styles.bellIcon} />
-        {UNREAD_COUNT > 0 && <span className={styles.alarmBadge}>{UNREAD_COUNT}</span>}
+        {unreadCount > 0 && <span className={styles.alarmBadge}>{unreadCount}</span>}
       </button>
 
       {/* ── 내 위치로 이동 (플로팅) ── */}

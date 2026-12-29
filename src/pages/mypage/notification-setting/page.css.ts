@@ -2,6 +2,12 @@ import { style } from '@vanilla-extract/css';
 
 import { vars } from '@/ui/theme.css';
 
+export const disabledOptions = style({
+  border: 0,
+  margin: 0,
+  minWidth: 0,
+});
+
 export const tabBar = style({
   display: 'flex',
   borderBottom: `1px solid ${vars.color.grey200}`,
@@ -29,6 +35,11 @@ export const activeTab = style({
 export const divider = style({
   height: 8,
   backgroundColor: vars.color.grey100,
+});
+
+export const saveButtonContainer = style({
+  display: 'flex',
+  justifyContent: 'center',
 });
 
 /* 모든 행의 기본 레이아웃 — 좌우 패딩 20px 통일 */
