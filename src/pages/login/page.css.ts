@@ -103,8 +103,21 @@ export const loginButton = style({
   },
 });
 
+export const findPasswordButton = style({
+  alignSelf: 'center',
+  marginTop: 16,
+  padding: 0,
+  background: 'none',
+  border: 'none',
+
+  color: vars.color.grey600,
+  fontSize: vars.fontSize.s,
+  textDecoration: 'underline',
+  cursor: 'pointer',
+});
+
 export const signupText = style({
-  marginTop: 20,
+  marginTop: 12,
 
   textAlign: 'center',
   fontSize: vars.fontSize.s,

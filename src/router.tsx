@@ -16,6 +16,7 @@ import { ChatRoomPage } from './pages/chat/room';
 import { SettlementPage } from './pages/chat/settlement';
 import { SettlementNewPage } from './pages/chat/settlement/new';
 import { CreateMeetingPage } from './pages/create-meeting';
+import { FindPasswordPage } from './pages/find-password';
 import { GalleryPage } from './pages/gallery';
 import { HomePage } from './pages/home';
 import { InvitePage } from './pages/invite';
@@ -75,6 +76,7 @@ const router = createBrowserRouter(
 
       <Route path="login" element={<LoginPage />} />
       <Route path="register" element={<RegisterPage />} />
+      <Route path="find-password" element={<FindPasswordPage />} />
       <Route path="create-meeting" element={<CreateMeetingPage />} />
 
       <Route path="meeting-complete/:roomId" element={<MeetingCompletePage />} />

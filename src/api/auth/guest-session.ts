@@ -165,3 +165,31 @@ export const endMemberSession = () => {
   sessionStorage.clear();
   window.dispatchEvent(new Event('wemeet:session-changed'));
 };
+
+let memberTokenCheck: Promise<void> | null = null;
+
+/**
+ * 회원 토큰이 401로 거부됐을 때 호출한다. 다른 기기에서 비밀번호를 바꾸는 등으로 서버가 토큰을 무효화했으면
+ * 이 기기도 로그아웃하고 로그인 화면으로 보낸다.
+ * 서비스마다 401 사유가 달라 잘못 로그아웃시키지 않도록, auth-service가 같은 토큰을 401로 거부할 때만 세션을 끝낸다.
+ */
+export const handleRejectedMemberToken = (rejectedToken: string) => {
+  if (memberTokenCheck) return memberTokenCheck;
+  memberTokenCheck = (async () => {
+    const res = await fetch(`${AUTH_URL}/users/get-user-info`, {
+      headers: { Authorization: `Bearer ${rejectedToken}` },
+    }).catch(() => null);
+    // 확인하는 사이 다른 탭에서 다시 로그인했으면 새 세션은 건드리지 않는다
+    if (res?.status !== 401 || localStorage.getItem(LOCAL_STORAGE.ACCESS_TOKEN) !== rejectedToken) {
+      return;
+    }
+    endMemberSession();
+    const { pathname, search } = window.location;
+    if (pathname !== '/login') {
+      window.location.replace(`/login?redirect=${encodeURIComponent(`${pathname}${search}`)}`);
+    }
+  })().finally(() => {
+    memberTokenCheck = null;
+  });
+  return memberTokenCheck;
+};

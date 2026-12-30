@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { startMemberSession } from '@/api/auth/guest-session';
 import { useLoginMutation } from '@/api/query/auth';
+import type { EmailLocationState } from '@/pages/find-password';
 import { AppBar } from '@/ui/appbar/app-bar';
 import { Button } from '@/ui/button/button';
 import { PageLayout } from '@/ui/layout/page-layout';
@@ -17,10 +18,12 @@ const MAIN_PATH = '/home';
 
 export const LoginPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const loginMutation = useLoginMutation();
 
-  const [email, setEmail] = useState('');
+  // 비밀번호 찾기에서 돌아오면 그때 입력한 이메일을 채워 둔다
+  const [email, setEmail] = useState(() => (location.state as EmailLocationState)?.email ?? '');
   const [password, setPassword] = useState('');
 
   const safeRedirect = getSafeRedirect(searchParams.get('redirect'));
@@ -92,6 +95,22 @@ export const LoginPage = () => {
         <Button onClick={handleLogin} disabled={!canSubmit}>
           {loginMutation.isPending ? '로그인 중...' : '로그인'}
         </Button>
+
+        <button
+          type="button"
+          className={styles.findPasswordButton}
+          // 입력한 이메일은 비밀번호 찾기 화면에 자동 입력하고, redirect는 다시 로그인할 때까지 유지한다
+          onClick={() =>
+            navigate(
+              safeRedirect
+                ? `/find-password?redirect=${encodeURIComponent(safeRedirect)}`
+                : '/find-password',
+              { state: { email: email.trim() } },
+            )
+          }
+        >
+          비밀번호 찾기
+        </button>
 
         {/* Signup */}
         <div className={styles.signupText}>
