@@ -2,6 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { type EmailApiResponse, sendEmailCode, verifyEmailCode } from '@/api/auth/email';
 import {
+  type ResetPasswordRequest,
+  resetPassword,
+  sendPasswordResetCode,
+  verifyPasswordResetCode,
+} from '@/api/auth/password-reset';
+import {
   type CheckEmailDuplicateResponse,
   type JoinRequest,
   type JoinResponse,
@@ -143,6 +149,26 @@ export const useSendEmailMutation = () => {
 export const useVerifyEmailMutation = () => {
   return useMutation<EmailApiResponse, Error, { email: string; code: string }>({
     mutationFn: ({ email, code }) => verifyEmailCode(email, code),
+  });
+};
+
+/** 비밀번호 찾기: 인증번호 발송. 가입 여부와 관계없이 같은 응답이 온다 */
+export const useSendPasswordResetCodeMutation = () => {
+  return useMutation({ mutationFn: sendPasswordResetCode });
+};
+
+/** 비밀번호 찾기: 인증번호 확인. 성공하면 data.resetToken을 준다 */
+export const useVerifyPasswordResetCodeMutation = () => {
+  return useMutation({
+    mutationFn: ({ email, code }: { email: string; code: string }) =>
+      verifyPasswordResetCode(email, code),
+  });
+};
+
+/** 비밀번호 찾기: 새 비밀번호 저장 */
+export const useResetPasswordMutation = () => {
+  return useMutation({
+    mutationFn: (body: ResetPasswordRequest) => resetPassword(body),
   });
 };
 
