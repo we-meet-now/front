@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
 import {
   disableChatPush,
   enableChatPush,
   getPushSubscription,
   syncChatPush,
 } from '@/api/chat/notifications';
+import {
+  getHomeNotificationPreferences,
+  saveHomeNotificationPreferences,
+} from '@/api/home/notifications';
+import { HOME_NOTIFICATION_PREFERENCES_KEY } from '@/api/query/home/notifications';
 import { AppBar } from '@/ui/appbar/app-bar';
+import { Button } from '@/ui/button/button';
 import { GNB } from '@/ui/gnb/gnb';
 import { PageLayout } from '@/ui/layout/page-layout';
 import { Switch } from '@/ui/switch/switch';
@@ -21,23 +29,35 @@ const Row = ({
   on,
   onToggle,
   sub = false,
+  available = false,
+  disabled = false,
 }: {
   label: string;
   on: boolean;
   onToggle: () => void;
   sub?: boolean;
+  available?: boolean;
+  disabled?: boolean;
 }) => (
   <div className={sub ? styles.subRow : styles.row}>
-    <span className={sub ? styles.subRowLabel : styles.rowLabel}>{label}</span>
-    <Switch on={on} onToggle={onToggle} />
+    <span className={sub ? styles.subRowLabel : styles.rowLabel}>
+      {label}
+      {!available && ' (준비 중)'}
+    </span>
+    <Switch
+      on={available && on}
+      onToggle={onToggle}
+      disabled={!available || disabled}
+      label={label}
+    />
   </div>
 );
 
 const OptionRow = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <div className={styles.row}>
-    <span className={styles.rowLabel}>{label}</span>
+  <fieldset className={cx(styles.row, styles.disabledOptions)} disabled>
+    <span className={styles.rowLabel}>{label} (준비 중)</span>
     <div className={styles.optionGroup}>{children}</div>
-  </div>
+  </fieldset>
 );
 
 // ── 상태 타입 ────────────────────────────────────────────
@@ -131,7 +151,12 @@ const MapSection = ({ s, toggle }: { s: Settings; toggle: (k: keyof Settings) =>
     </div>
     <div className={styles.sectionRow}>
       <span className={styles.sectionTitle}>1. 모임 장소 확정/변경 시 알림</span>
-      <Switch on={s.map_place} onToggle={() => toggle('map_place')} />
+      <Switch
+        on={false}
+        onToggle={() => toggle('map_place')}
+        disabled
+        label="모임 장소 알림 준비 중"
+      />
     </div>
     <Row
       label="장소 확정 시"
@@ -150,7 +175,12 @@ const MapSection = ({ s, toggle }: { s: Settings; toggle: (k: keyof Settings) =>
 
     <div className={styles.sectionRow}>
       <span className={styles.sectionTitle}>2. 실시간 위치 기반 알림</span>
-      <Switch on={s.map_location} onToggle={() => toggle('map_location')} />
+      <Switch
+        on={false}
+        onToggle={() => toggle('map_location')}
+        disabled
+        label="위치 알림 준비 중"
+      />
     </div>
     <Row
       label="친구가 도착했을 때"
@@ -165,7 +195,12 @@ const MapSection = ({ s, toggle }: { s: Settings; toggle: (k: keyof Settings) =>
 
     <div className={styles.sectionRow}>
       <span className={styles.sectionTitle}>3. 위치 공유 상태 알림</span>
-      <Switch on={s.map_share} onToggle={() => toggle('map_share')} />
+      <Switch
+        on={false}
+        onToggle={() => toggle('map_share')}
+        disabled
+        label="위치 공유 알림 준비 중"
+      />
     </div>
     <Row
       label="위치 공유 비활성화 상태"
@@ -187,10 +222,12 @@ const RemindSection = ({
   s,
   toggle,
   set,
+  busy,
 }: {
   s: Settings;
   toggle: (k: keyof Settings) => void;
   set: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
+  busy: boolean;
 }) => (
   <>
     <div className={styles.sectionGroupHeader}>
@@ -208,9 +245,10 @@ const RemindSection = ({
       onToggle={() => toggle('remind_departure')}
     />
     <div className={styles.timeRangeRow}>
-      <span className={styles.timeRangeLabel}>리마인드 수신 시간 범위 지정</span>
+      <span className={styles.timeRangeLabel}>리마인드 수신 시간 범위 지정 (준비 중)</span>
       <div className={styles.optionGroup}>
         <button
+          disabled
           className={cx(
             styles.optionButton,
             s.remind_timeRange === 'default' && styles.optionButtonActive,
@@ -220,6 +258,7 @@ const RemindSection = ({
           오전 9시~오후 10시
         </button>
         <button
+          disabled
           className={cx(
             styles.optionButton,
             s.remind_timeRange === 'custom' && styles.optionButtonActive,
@@ -235,10 +274,29 @@ const RemindSection = ({
 
     <div className={styles.sectionRow}>
       <span className={styles.sectionTitle}>약속 전 리마인드 알림</span>
-      <Switch on={s.remind_preAlert} onToggle={() => toggle('remind_preAlert')} />
+      <Switch
+        on={s.remind_preAlert}
+        onToggle={() => toggle('remind_preAlert')}
+        label="약속 전 리마인드"
+        disabled={busy}
+      />
     </div>
-    <Row label="D-1 리마인드" on={s.remind_d1} onToggle={() => toggle('remind_d1')} sub />
-    <Row label="D-Day 리마인드" on={s.remind_dday} onToggle={() => toggle('remind_dday')} sub />
+    <Row
+      label="D-1 리마인드"
+      on={s.remind_d1}
+      onToggle={() => toggle('remind_d1')}
+      sub
+      available
+      disabled={busy}
+    />
+    <Row
+      label="D-Day 리마인드"
+      on={s.remind_dday}
+      onToggle={() => toggle('remind_dday')}
+      sub
+      available
+      disabled={busy}
+    />
     <Row
       label="출발 시간 안내"
       on={s.remind_departureTime}
@@ -259,13 +317,17 @@ const RemindSection = ({
     </div>
     <Row
       label="일정 변경 알림"
+      available
       on={s.remind_scheduleChange}
       onToggle={() => toggle('remind_scheduleChange')}
+      disabled={busy}
     />
     <Row
       label="일정 삭제 알림"
+      available
       on={s.remind_scheduleDelete}
       onToggle={() => toggle('remind_scheduleDelete')}
+      disabled={busy}
     />
   </>
 );
@@ -278,6 +340,7 @@ const ChatSection = ({
   pushEnabled,
   pushBusy,
   onPushToggle,
+  busy,
 }: {
   s: Settings;
   toggle: (k: keyof Settings) => void;
@@ -285,6 +348,7 @@ const ChatSection = ({
   pushEnabled: boolean;
   pushBusy: boolean;
   onPushToggle: () => void;
+  busy: boolean;
 }) => (
   <>
     <div className={styles.sectionGroupHeader}>
@@ -359,13 +423,17 @@ const ChatSection = ({
     </div>
     <Row
       label="약속 생성 시 알림"
+      available
       on={s.chat_calendarCreate}
       onToggle={() => toggle('chat_calendarCreate')}
+      disabled={busy}
     />
     <Row
       label="약속 변경 시 알림"
+      available
       on={s.chat_calendarChange}
       onToggle={() => toggle('chat_calendarChange')}
+      disabled={busy}
     />
     <Row
       label="약속 확정 요약"
@@ -410,8 +478,32 @@ const ChatSection = ({
 // ── 메인 페이지 ──────────────────────────────────────────
 export const NotificationSettingPage = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const preferenceQuery = useQuery({
+    queryKey: HOME_NOTIFICATION_PREFERENCES_KEY,
+    queryFn: getHomeNotificationPreferences,
+  });
+  const savePreferences = useMutation({
+    mutationFn: saveHomeNotificationPreferences,
+    onSuccess: (value) => {
+      queryClient.setQueryData(HOME_NOTIFICATION_PREFERENCES_KEY, value);
+      setDraft({});
+    },
+  });
   const [activeTab, setActiveTab] = useState<'map' | 'remind' | 'chat'>('map');
-  const [s, setS] = useState<Settings>(DEFAULT);
+  const [draft, setDraft] = useState<Partial<Settings>>({});
+  const preferences = preferenceQuery.data;
+  const s: Settings = {
+    ...DEFAULT,
+    remind_preAlert: preferences?.remindPreAlert ?? false,
+    remind_d1: preferences?.remindD1 ?? false,
+    remind_dday: preferences?.remindDday ?? false,
+    remind_scheduleChange: preferences?.scheduleChange ?? false,
+    remind_scheduleDelete: preferences?.scheduleDelete ?? false,
+    chat_calendarCreate: preferences?.calendarCreate ?? false,
+    chat_calendarChange: preferences?.calendarChange ?? false,
+    ...draft,
+  };
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState('');
@@ -486,10 +578,13 @@ export const NotificationSettingPage = () => {
     ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const toggle = (k: keyof Settings) => setS((prev) => ({ ...prev, [k]: !prev[k] }));
+  const toggle = (k: keyof Settings) => {
+    if (!preferences || savePreferences.isPending) return;
+    setDraft((prev) => ({ ...prev, [k]: !s[k] }));
+  };
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) =>
-    setS((prev) => ({ ...prev, [k]: v }));
+    setDraft((prev) => ({ ...prev, [k]: v }));
 
   const TABS = [
     { key: 'map', label: '지도' },
@@ -518,12 +613,20 @@ export const NotificationSettingPage = () => {
       footer={<GNB />}
     >
       <div ref={wrapperRef}>
+        {preferenceQuery.isError && <p role="alert">알림 설정을 불러오지 못했어요.</p>}
+        {preferenceQuery.isLoading && <p>알림 설정을 불러오는 중이에요.</p>}
+        {savePreferences.isError && <p role="alert">알림 설정을 저장하지 못했어요.</p>}
         <div ref={mapRef}>
           <MapSection s={s} toggle={toggle} />
         </div>
         <div className={styles.divider} />
         <div ref={remindRef}>
-          <RemindSection s={s} toggle={toggle} set={set} />
+          <RemindSection
+            s={s}
+            toggle={toggle}
+            set={set}
+            busy={!preferences || savePreferences.isPending}
+          />
         </div>
         <div className={styles.divider} />
         <div ref={chatRef}>
@@ -539,7 +642,28 @@ export const NotificationSettingPage = () => {
             pushEnabled={pushEnabled}
             pushBusy={pushBusy}
             onPushToggle={() => void togglePush()}
+            busy={!preferences || savePreferences.isPending}
           />
+        </div>
+        <div className={styles.saveButtonContainer}>
+          <Button
+            size="s"
+            type="button"
+            disabled={!preferences || savePreferences.isPending || Object.keys(draft).length === 0}
+            onClick={() =>
+              savePreferences.mutate({
+                remindPreAlert: s.remind_preAlert,
+                remindD1: s.remind_d1,
+                remindDday: s.remind_dday,
+                scheduleChange: s.remind_scheduleChange,
+                scheduleDelete: s.remind_scheduleDelete,
+                calendarCreate: s.chat_calendarCreate,
+                calendarChange: s.chat_calendarChange,
+              })
+            }
+          >
+            알림 설정 저장
+          </Button>
         </div>
       </div>
     </PageLayout>

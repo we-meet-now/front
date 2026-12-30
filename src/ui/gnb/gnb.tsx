@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { useMyChatRoomsQuery } from '@/api/query/chat';
 import CalendarIcon from '@/assets/icons/calendar.svg?react';
 import ChatIcon from '@/assets/icons/chat.svg?react';
 import GalleryIcon from '@/assets/icons/gallery.svg?react';
@@ -32,6 +33,8 @@ type GNBProps = {
 export const GNB = ({ onMenuClick }: GNBProps = {}) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { data: rooms = [] } = useMyChatRoomsQuery();
+  const unreadCount = rooms.reduce((sum, room) => sum + Math.max(0, room.isNotReadCount || 0), 0);
 
   // `/mypage/calendar-setting`에서 캘린더 탭까지 켜지지 않도록 문자열 포함이 아니라 경로 단위로 비교한다
   const segments = location.pathname.split('/');
@@ -49,7 +52,14 @@ export const GNB = ({ onMenuClick }: GNBProps = {}) => {
             className={cx(styles.item, isActive && styles.activeItem)}
             onClick={() => (onMenuClick ? onMenuClick(menu.key) : navigate(`/${menu.key}`))}
           >
-            <menu.Icon className={styles.icon} />
+            <div className={styles.iconWrapper}>
+              <menu.Icon className={styles.icon} />
+              {menu.key === 'chat' && unreadCount > 0 && (
+                <span className={styles.chatBadge} aria-label={`읽지 않은 채팅 ${unreadCount}건`}>
+                  {unreadCount}
+                </span>
+              )}
+            </div>
             <div className={styles.label}>{menu.label}</div>
             {isActive && <div className={styles.activeBar} />}
           </div>

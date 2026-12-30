@@ -57,6 +57,7 @@ export const useMyChatRoomsQuery = () => {
     queryFn: getMyChatRooms,
     select: (res) => res.data?.chatRoomList ?? [],
     enabled: !!isLogin() || hasGuestSession(),
+    refetchInterval: 15000,
   });
 };
 
