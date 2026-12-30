@@ -70,7 +70,7 @@ export const useStompChat = ({
 
   const sendMessage = useCallback(
     (content: string) => {
-      if (!clientRef.current?.connected || !content.trim()) return;
+      if (!clientRef.current?.connected || !content.trim()) return false;
 
       clientRef.current.publish({
         destination: '/api/chat/v1/message/app/chat.sendMessage',
@@ -80,6 +80,7 @@ export const useStompChat = ({
           chatType: 'CHAT',
         } satisfies StompSendBody),
       });
+      return true;
     },
     [roomId],
   );
@@ -156,6 +157,7 @@ export const useStompChat = ({
         console.warn('[STOMP] 연결 끊김');
         setIsConnected(false);
       },
+      onWebSocketClose: () => setIsConnected(false),
       onWebSocketError: (event) => {
         console.error('[STOMP] WebSocket 오류:', event);
         setIsConnected(false);

@@ -1,4 +1,6 @@
-import type { IssuedGuestSession } from '../auth/guest-session';
+import { isLogin } from '@/utils/isLogin';
+
+import { type IssuedGuestSession, ensureGuestToken } from '../auth/guest-session';
 import { ApiError, apiClient } from '../client';
 import { CHAT_URL } from '../config';
 
@@ -191,7 +193,7 @@ export type ChatHistoryResponse = {
 
 /**
  * 채팅 내역 조회 (GET, 경로에 `roomId=`가 문자 그대로 들어간다).
- * enter-room(POST)은 참여자가 아니면 403이라, 참여자로 등록되지 않는 게스트는 이 API로 내역을 받는다.
+ * 참여자로 등록된 사용자만 해당 방의 내역을 받는다.
  */
 export const getChatHistory = (roomId: number): Promise<ChatHistoryResponse> =>
   apiClient(`/chat-rooms/roomId=${encodeURIComponent(roomId)}`, {
@@ -206,8 +208,7 @@ export type NewGuestEntry = {
 };
 
 /**
- * 처음 오는 게스트용 무인증 입장. 서버는 새 게스트(guestToken + refreshToken)만 발급하고 방 참여자로는 등록하지 않는다.
- * 그래서 이 토큰으로 enter-room을 다시 부르면 403이므로, 발급 응답을 그대로 입장 결과로 쓴다.
+ * 처음 오는 게스트용 자격증명 발급. 방 참여자로 등록하려면 이 토큰과 초대 코드로 enter-room을 다시 호출해야 한다.
  */
 export const enterRoomAsNewGuest = async (roomId: number): Promise<NewGuestEntry> => {
   const res = await apiClient<EnterRoomResponse>('/chat-rooms/enter-room', {
@@ -222,4 +223,12 @@ export const enterRoomAsNewGuest = async (roomId: number): Promise<NewGuestEntry
     session: { guestToken: res.guestToken, refreshToken: res.refreshToken },
     entry: { ...res, chatList: null },
   };
+};
+
+/** 게스트 세션 발급 후에도 초대 코드로 실제 방 참여 등록을 완료한다. */
+export const enterChatRoom = async (body: EnterRoomRequest): Promise<EnterRoomResponse> => {
+  if (!isLogin()) {
+    await ensureGuestToken(async () => (await enterRoomAsNewGuest(body.roomId)).session);
+  }
+  return enterRoom(body);
 };

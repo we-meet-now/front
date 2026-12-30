@@ -99,11 +99,10 @@ type ChatIdentity = { userId: number | null; username: string | null };
 
 /**
  * enter-room 실패 안내. 명세상 401은 토큰이 없거나 만료·무효, 403(statusCode 4030)은 이 방의 참여자가 아님이다.
- * 서버는 초대 코드(enterCode)로 참여자를 등록하는 API가 없어, 참여자가 아니면 프론트에서 입장시킬 방법이 없다.
  */
 const getEnterRoomErrorText = (error: Error) => {
   if (error instanceof ApiError && error.status === 403) {
-    return '이 채팅방의 참여자가 아니라서 입장할 수 없어요. 모임을 만든 사람에게 참여를 요청해 주세요.';
+    return '이 채팅방에 입장할 수 없어요. 유효한 초대 링크로 다시 들어와 주세요.';
   }
   if (error instanceof ApiError && error.status === 401) {
     return isLogin()
@@ -320,6 +319,11 @@ export const ChatRoomPage = () => {
     const text = inputValue.trim();
     if (!text) return;
 
+    if (!isConnected || !sendMessage(text)) {
+      setToastMessage('채팅 서버에 연결되지 않았어요. 연결 후 다시 보내 주세요.');
+      return;
+    }
+
     chatStore.addMessage({
       type: 'mine',
       sender: myDisplayName,
@@ -334,10 +338,6 @@ export const ChatRoomPage = () => {
       showAvatar: false,
       showName: false,
     });
-
-    if (isConnected) {
-      sendMessage(text);
-    }
 
     setInputValue('');
   };

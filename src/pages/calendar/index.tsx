@@ -5,11 +5,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   type CalendarEvent,
+  type UpdateCalendarEvent,
   authorizeCalendar,
   connectCalendar,
+  deleteCalendarEvent,
   disconnectCalendar,
   getCalendarEvents,
   getCalendarStatus,
+  updateCalendarEvent,
 } from '@/api/calendar/google';
 import { ApiError } from '@/api/client';
 import { cx } from '@/ui/utils';
@@ -20,6 +23,11 @@ import * as styles from './page.css';
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+const localDateTime = (value: string) => {
+  const date = new Date(value);
+  return `${dateKey(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}`;
+};
 
 const toHolidayMap = (holidays: Awaited<ReturnType<typeof getHolidayPreset>>) =>
   new Map(Object.entries(holidays));
@@ -36,6 +44,9 @@ export const CalendarPage = () => {
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [selected, setSelected] = useState(today.getDate());
   const [callbackError, setCallbackError] = useState('');
+  const [editing, setEditing] = useState<CalendarEvent | null>(null);
+  const [draft, setDraft] = useState<UpdateCalendarEvent | null>(null);
+  const [editError, setEditError] = useState('');
   const callbackHandled = useRef(false);
   const queryClient = useQueryClient();
   const loggedIn = !!isLogin();
@@ -66,6 +77,8 @@ export const CalendarPage = () => {
     mutationFn: disconnectCalendar,
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: ['google-calendar-events'] });
+      setEditing(null);
+      setDraft(null);
       return queryClient.invalidateQueries({ queryKey: ['google-calendar-status'] });
     },
   });
@@ -102,6 +115,24 @@ export const CalendarPage = () => {
     queryFn: () => getCalendarEvents(month.getFullYear(), month.getMonth() + 1, timezone),
     enabled: loggedIn && !!status.data?.data.connected && !connect.isPending,
     gcTime: 0,
+    refetchInterval: 30000,
+  });
+  const saveEvent = useMutation({
+    mutationFn: ({ id, event }: { id: string; event: UpdateCalendarEvent }) =>
+      updateCalendarEvent(id, event),
+    onSuccess: async () => {
+      setEditing(null);
+      setDraft(null);
+      await queryClient.invalidateQueries({ queryKey: ['google-calendar-events'] });
+    },
+  });
+  const deleteEvent = useMutation({
+    mutationFn: deleteCalendarEvent,
+    onSuccess: async () => {
+      setEditing(null);
+      setDraft(null);
+      await queryClient.invalidateQueries({ queryKey: ['google-calendar-events'] });
+    },
   });
   const holidays = useQuery({
     queryKey: ['korean-public-holidays', month.getFullYear()],
@@ -113,6 +144,9 @@ export const CalendarPage = () => {
   const changeMonth = (delta: number) => {
     setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1));
     setSelected(1);
+    setEditing(null);
+    setDraft(null);
+    setEditError('');
   };
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const firstDay = month.getDay();
@@ -130,7 +164,13 @@ export const CalendarPage = () => {
   const selectedEvents = eventsByDay[selected - 1] ?? [];
   const needsReconnect = events.error instanceof ApiError && events.error.status === 409;
   const error =
-    callbackError || connect.error?.message || start.error?.message || disconnect.error?.message;
+    callbackError ||
+    connect.error?.message ||
+    start.error?.message ||
+    disconnect.error?.message ||
+    editError ||
+    saveEvent.error?.message ||
+    deleteEvent.error?.message;
 
   if (!loggedIn)
     return <div className={styles.message}>Google 캘린더를 보려면 로그인해 주세요.</div>;
@@ -152,7 +192,10 @@ export const CalendarPage = () => {
       )}
       {!status.data?.data.connected || needsReconnect ? (
         <div className={styles.connect}>
-          <p>서비스 로그인 계정과 별도로 Google 계정을 선택해 일정을 연결할 수 있어요.</p>
+          <p>
+            Google 기본 캘린더의 일정을 저장하고 수정하려면 읽기 및 쓰기 권한에 동의해 주세요. 기존
+            연결도 다시 연결해야 해요.
+          </p>
           {needsReconnect && (
             <p className={styles.error}>Google 권한이 만료되어 다시 연결해야 해요.</p>
           )}
@@ -241,7 +284,12 @@ export const CalendarPage = () => {
                   className={styles.day}
                   aria-pressed={selected === day}
                   aria-label={`${month.getMonth() + 1}월 ${day}일 ${WEEKDAYS[date.getDay()]}요일${holidayNames.length ? `, ${holidayNames.join(', ')}` : ''}, 일정 ${dayEvents.length}개`}
-                  onClick={() => setSelected(day)}
+                  onClick={() => {
+                    setSelected(day);
+                    setEditing(null);
+                    setDraft(null);
+                    setEditError('');
+                  }}
                 >
                   <span
                     className={cx(
@@ -282,8 +330,113 @@ export const CalendarPage = () => {
                       })}{' '}
                   · {event.calendar}
                 </span>
+                {event.editable && (
+                  <div className={styles.eventActions}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        saveEvent.reset();
+                        deleteEvent.reset();
+                        setEditError('');
+                        setEditing(event);
+                        setDraft({
+                          title: event.title,
+                          start: event.allDay ? event.start : localDateTime(event.start),
+                          end: event.allDay ? event.end : localDateTime(event.end),
+                          allDay: event.allDay,
+                        });
+                      }}
+                    >
+                      수정
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleteEvent.isPending}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            '이 일정을 Google 캘린더에서도 삭제할까요? 반복 일정은 이 날짜만 삭제됩니다.',
+                          )
+                        ) {
+                          deleteEvent.mutate(event.id);
+                        }
+                      }}
+                    >
+                      삭제
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
+            {editing && draft && (
+              <form
+                className={styles.editForm}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setEditError('');
+                  try {
+                    const start = draft.allDay ? draft.start : new Date(draft.start).toISOString();
+                    const end = draft.allDay ? draft.end : new Date(draft.end).toISOString();
+                    if (!draft.title.trim() || start >= end) {
+                      setEditError('제목과 올바른 시작·종료 시각을 입력해 주세요.');
+                      return;
+                    }
+                    saveEvent.mutate({
+                      id: editing.id,
+                      event: { ...draft, title: draft.title.trim(), start, end },
+                    });
+                  } catch {
+                    setEditError('올바른 시작·종료 시각을 입력해 주세요.');
+                  }
+                }}
+              >
+                <h3>일정 수정</h3>
+                <p>반복 일정은 선택한 일정만 수정됩니다.</p>
+                <label className={styles.editLabel}>
+                  제목
+                  <input
+                    required
+                    maxLength={1024}
+                    value={draft.title}
+                    onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                  />
+                </label>
+                <label className={styles.editLabel}>
+                  시작
+                  <input
+                    required
+                    type={draft.allDay ? 'date' : 'datetime-local'}
+                    step={draft.allDay ? undefined : 1}
+                    value={draft.start}
+                    onChange={(e) => setDraft({ ...draft, start: e.target.value })}
+                  />
+                </label>
+                <label className={styles.editLabel}>
+                  종료 {draft.allDay && '(종료일은 포함되지 않아요)'}
+                  <input
+                    required
+                    type={draft.allDay ? 'date' : 'datetime-local'}
+                    step={draft.allDay ? undefined : 1}
+                    value={draft.end}
+                    onChange={(e) => setDraft({ ...draft, end: e.target.value })}
+                  />
+                </label>
+                <div className={styles.eventActions}>
+                  <button type="submit" disabled={saveEvent.isPending}>
+                    저장
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditing(null);
+                      setDraft(null);
+                    }}
+                  >
+                    취소
+                  </button>
+                </div>
+              </form>
+            )}
           </section>
         </>
       )}

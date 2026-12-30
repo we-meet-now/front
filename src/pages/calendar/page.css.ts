@@ -81,3 +81,11 @@ export const event = style({
   borderBottom: `1px solid ${vars.color.grey100}`,
 });
 export const eventMeta = style({ color: vars.color.grey500 });
+export const eventActions = style({ display: 'flex', gap: 8 });
+export const editForm = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 12,
+  padding: '16px 0',
+});
+export const editLabel = style({ display: 'flex', flexDirection: 'column', gap: 4 });
