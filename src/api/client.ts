@@ -1,6 +1,10 @@
 import { isLogin } from '@/utils/isLogin';
 
-import { getRequestAuthToken, refreshRejectedGuestToken } from './auth/guest-session';
+import {
+  getRequestAuthToken,
+  handleRejectedMemberToken,
+  refreshRejectedGuestToken,
+} from './auth/guest-session';
 import { API_MODE, BASE_URL } from './config';
 import { ApiError } from './error';
 
@@ -67,6 +71,11 @@ export const apiClient = async <T>(url: string, options?: RequestOptions): Promi
     if (res.status === 401 && token && !options?.authToken && !isLogin()) {
       const nextToken = await refreshRejectedGuestToken(token);
       if (nextToken) res = await send(nextToken);
+    }
+
+    // 회원 토큰이 거부되면(다른 기기에서 비밀번호 변경 등) 정말 무효인지 확인해 로그아웃시킨다
+    if (res.status === 401 && token && token === isLogin()) {
+      void handleRejectedMemberToken(token);
     }
 
     if (!res.ok) {
