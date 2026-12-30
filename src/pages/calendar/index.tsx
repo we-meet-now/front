@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getHolidayPreset } from '@hyunbinseo/holidays-kr';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   type CalendarEvent,
+  type CreateCalendarEvent,
   type UpdateCalendarEvent,
   authorizeCalendar,
   connectCalendar,
+  createCalendarEvent,
   deleteCalendarEvent,
   disconnectCalendar,
   getCalendarEvents,
@@ -21,6 +23,7 @@ import { isLogin } from '@/utils/isLogin';
 import * as styles from './page.css';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const EMPTY_EVENTS: CalendarEvent[] = [];
 const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
@@ -45,6 +48,7 @@ export const CalendarPage = () => {
   const [selected, setSelected] = useState(today.getDate());
   const [callbackError, setCallbackError] = useState('');
   const [editing, setEditing] = useState<CalendarEvent | null>(null);
+  const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<UpdateCalendarEvent | null>(null);
   const [editError, setEditError] = useState('');
   const callbackHandled = useRef(false);
@@ -78,6 +82,7 @@ export const CalendarPage = () => {
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: ['google-calendar-events'] });
       setEditing(null);
+      setCreating(false);
       setDraft(null);
       return queryClient.invalidateQueries({ queryKey: ['google-calendar-status'] });
     },
@@ -114,14 +119,43 @@ export const CalendarPage = () => {
     queryKey: ['google-calendar-events', month.getFullYear(), month.getMonth() + 1, timezone],
     queryFn: () => getCalendarEvents(month.getFullYear(), month.getMonth() + 1, timezone),
     enabled: loggedIn && !!status.data?.data.connected && !connect.isPending,
-    gcTime: 0,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    gcTime: 5 * 60_000,
     refetchInterval: 30000,
   });
+  useEffect(() => {
+    if (!loggedIn || !status.data?.data.connected) return;
+    for (const delta of [-1, 1]) {
+      const nextMonth = new Date(month.getFullYear(), month.getMonth() + delta, 1);
+      if (nextMonth.getFullYear() < 1900 || nextMonth.getFullYear() > 2100) continue;
+      void queryClient.prefetchQuery({
+        queryKey: [
+          'google-calendar-events',
+          nextMonth.getFullYear(),
+          nextMonth.getMonth() + 1,
+          timezone,
+        ],
+        queryFn: () =>
+          getCalendarEvents(nextMonth.getFullYear(), nextMonth.getMonth() + 1, timezone),
+        staleTime: 15_000,
+      });
+    }
+  }, [loggedIn, month, queryClient, status.data?.data.connected, timezone]);
   const saveEvent = useMutation({
     mutationFn: ({ id, event }: { id: string; event: UpdateCalendarEvent }) =>
       updateCalendarEvent(id, event),
     onSuccess: async () => {
       setEditing(null);
+      setCreating(false);
+      setDraft(null);
+      await queryClient.invalidateQueries({ queryKey: ['google-calendar-events'] });
+    },
+  });
+  const addEvent = useMutation({
+    mutationFn: createCalendarEvent,
+    onSuccess: async () => {
+      setCreating(false);
       setDraft(null);
       await queryClient.invalidateQueries({ queryKey: ['google-calendar-events'] });
     },
@@ -130,6 +164,7 @@ export const CalendarPage = () => {
     mutationFn: deleteCalendarEvent,
     onSuccess: async () => {
       setEditing(null);
+      setCreating(false);
       setDraft(null);
       await queryClient.invalidateQueries({ queryKey: ['google-calendar-events'] });
     },
@@ -145,6 +180,7 @@ export const CalendarPage = () => {
     setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1));
     setSelected(1);
     setEditing(null);
+    setCreating(false);
     setDraft(null);
     setEditError('');
   };
@@ -152,7 +188,9 @@ export const CalendarPage = () => {
   const firstDay = month.getDay();
   const selectedDate = new Date(month.getFullYear(), month.getMonth(), selected);
   const selectedHolidays = holidays.data?.get(dateKey(selectedDate)) ?? [];
-  const monthEvents = events.data?.data.events;
+  const monthEvents = events.isPlaceholderData
+    ? EMPTY_EVENTS
+    : (events.data?.data.events ?? EMPTY_EVENTS);
   const eventsByDay = useMemo(
     () =>
       Array.from({ length: days }, (_, index) => {
@@ -161,8 +199,13 @@ export const CalendarPage = () => {
       }),
     [days, month, monthEvents],
   );
-  const selectedEvents = eventsByDay[selected - 1] ?? [];
+  const selectedEvents = [...(eventsByDay[selected - 1] ?? [])].sort((a, b) => {
+    if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+    return new Date(a.start).getTime() - new Date(b.start).getTime();
+  });
   const needsReconnect = events.error instanceof ApiError && events.error.status === 409;
+  const isTodayMonth =
+    month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth();
   const error =
     callbackError ||
     connect.error?.message ||
@@ -170,6 +213,7 @@ export const CalendarPage = () => {
     disconnect.error?.message ||
     editError ||
     saveEvent.error?.message ||
+    addEvent.error?.message ||
     deleteEvent.error?.message;
 
   if (!loggedIn)
@@ -213,108 +257,159 @@ export const CalendarPage = () => {
       ) : (
         <>
           <div className={styles.account}>
-            <span>{status.data.data.email}</span>
-            <button disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>
+            <div className={styles.accountIdentity}>
+              <span className={styles.googleMark}>G</span>
+              <span className={styles.accountText}>
+                <strong>Google 캘린더</strong>
+                <small>{status.data.data.email}</small>
+              </span>
+            </div>
+            <button
+              className={styles.textButton}
+              disabled={disconnect.isPending}
+              onClick={() => disconnect.mutate()}
+            >
               연결 해제
             </button>
           </div>
-          <div className={styles.monthNav}>
-            <button
-              className={styles.navButton}
-              aria-label="이전 달"
-              disabled={month.getFullYear() === 1900 && month.getMonth() === 0}
-              onClick={() => changeMonth(-1)}
-            >
-              ‹
-            </button>
-            <strong>
-              {month.getFullYear()}년 {month.getMonth() + 1}월
-            </strong>
-            <button
-              className={styles.navButton}
-              aria-label="다음 달"
-              disabled={month.getFullYear() === 2100 && month.getMonth() === 11}
-              onClick={() => changeMonth(1)}
-            >
-              ›
-            </button>
+          <div className={styles.calendarCard}>
+            <div className={styles.monthNav}>
+              <button
+                className={styles.navButton}
+                aria-label="이전 달"
+                disabled={month.getFullYear() === 1900 && month.getMonth() === 0}
+                onClick={() => changeMonth(-1)}
+              >
+                ‹
+              </button>
+              <div className={styles.monthTitle}>
+                <strong>
+                  {month.getFullYear()}년 {month.getMonth() + 1}월
+                </strong>
+                <span>이번 달 일정 {monthEvents.length}개</span>
+              </div>
+              <button
+                className={styles.navButton}
+                aria-label="다음 달"
+                disabled={month.getFullYear() === 2100 && month.getMonth() === 11}
+                onClick={() => changeMonth(1)}
+              >
+                ›
+              </button>
+            </div>
+            {holidays.isError && (
+              <p className={styles.holidayNotice} role="status">
+                {holidays.error instanceof RangeError
+                  ? '이 연도의 한국 공휴일 정보는 아직 제공되지 않아요.'
+                  : '공휴일 정보를 불러오지 못했어요.'}
+                {!(holidays.error instanceof RangeError) && (
+                  <button onClick={() => holidays.refetch()}>다시 시도</button>
+                )}
+              </p>
+            )}
+            <div className={styles.grid}>
+              {WEEKDAYS.map((day, index) => (
+                <div
+                  key={day}
+                  className={cx(
+                    styles.weekday,
+                    index === 0 && styles.holidayText,
+                    index === 6 && styles.saturdayText,
+                  )}
+                >
+                  {day}
+                </div>
+              ))}
+              {Array.from({ length: firstDay }, (_, index) => (
+                <div key={`empty-${index}`} className={styles.emptyDay} />
+              ))}
+              {Array.from({ length: days }, (_, index) => {
+                const day = index + 1;
+                const date = new Date(month.getFullYear(), month.getMonth(), day);
+                const holidayNames = holidays.data?.get(dateKey(date)) ?? [];
+                const isHoliday = date.getDay() === 0 || holidayNames.length > 0;
+                const isSaturday = date.getDay() === 6 && !isHoliday;
+                const isToday = isTodayMonth && today.getDate() === day;
+                const dayEvents = eventsByDay[index];
+                return (
+                  <button
+                    key={day}
+                    className={cx(styles.day, isToday && styles.today)}
+                    aria-pressed={selected === day}
+                    aria-label={`${month.getMonth() + 1}월 ${day}일 ${WEEKDAYS[date.getDay()]}요일${holidayNames.length ? `, ${holidayNames.join(', ')}` : ''}, 일정 ${dayEvents.length}개`}
+                    onClick={() => {
+                      setSelected(day);
+                      setEditing(null);
+                      setCreating(false);
+                      setDraft(null);
+                      setEditError('');
+                    }}
+                  >
+                    <span
+                      className={cx(
+                        styles.dayNumber,
+                        isHoliday && styles.holidayText,
+                        isSaturday && styles.saturdayText,
+                      )}
+                    >
+                      {day}
+                    </span>
+                    {dayEvents.length > 0 && (
+                      <span className={styles.eventDots} aria-hidden="true">
+                        {dayEvents.slice(0, 3).map((event) => (
+                          <i key={`${event.id}-${event.start}`} />
+                        ))}
+                        {dayEvents.length > 3 && <i />}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          {events.isLoading && <p className={styles.message}>일정을 불러오는 중이에요.</p>}
           {events.isError && (
             <p className={styles.error} role="alert">
               {events.error.message} <button onClick={() => events.refetch()}>다시 시도</button>
             </p>
           )}
-          {holidays.isError && (
-            <p className={styles.holidayNotice} role="status">
-              {holidays.error instanceof RangeError
-                ? '이 연도의 한국 공휴일 정보는 아직 제공되지 않아요.'
-                : '공휴일 정보를 불러오지 못했어요.'}
-              {!(holidays.error instanceof RangeError) && (
-                <button onClick={() => holidays.refetch()}>다시 시도</button>
-              )}
-            </p>
-          )}
-          <div className={styles.grid}>
-            {WEEKDAYS.map((day, index) => (
-              <div
-                key={day}
-                className={cx(
-                  styles.weekday,
-                  index === 0 && styles.holidayText,
-                  index === 6 && styles.saturdayText,
-                )}
-              >
-                {day}
-              </div>
-            ))}
-            {Array.from({ length: firstDay }, (_, index) => (
-              <div key={`empty-${index}`} />
-            ))}
-            {Array.from({ length: days }, (_, index) => {
-              const day = index + 1;
-              const date = new Date(month.getFullYear(), month.getMonth(), day);
-              const holidayNames = holidays.data?.get(dateKey(date)) ?? [];
-              const isHoliday = date.getDay() === 0 || holidayNames.length > 0;
-              const isSaturday = date.getDay() === 6 && !isHoliday;
-              const dayEvents = eventsByDay[index];
-              return (
-                <button
-                  key={day}
-                  className={styles.day}
-                  aria-pressed={selected === day}
-                  aria-label={`${month.getMonth() + 1}월 ${day}일 ${WEEKDAYS[date.getDay()]}요일${holidayNames.length ? `, ${holidayNames.join(', ')}` : ''}, 일정 ${dayEvents.length}개`}
-                  onClick={() => {
-                    setSelected(day);
-                    setEditing(null);
-                    setDraft(null);
-                    setEditError('');
-                  }}
-                >
-                  <span
-                    className={cx(
-                      isHoliday && styles.holidayText,
-                      isSaturday && styles.saturdayText,
-                    )}
-                  >
-                    {day}
-                  </span>
-                  {dayEvents.length > 0 && (
-                    <span className={styles.eventCount}>{dayEvents.length}개 일정</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
           <section className={styles.details}>
-            <h2>
-              {month.getMonth() + 1}월 {selected}일
-            </h2>
+            <div className={styles.detailsHeader}>
+              <div>
+                <h2>
+                  {month.getMonth() + 1}월 {selected}일
+                  <small> {WEEKDAYS[selectedDate.getDay()]}요일</small>
+                </h2>
+              </div>
+              <button
+                type="button"
+                className={styles.addButton}
+                onClick={() => {
+                  addEvent.reset();
+                  saveEvent.reset();
+                  deleteEvent.reset();
+                  setEditError('');
+                  setEditing(null);
+                  setCreating(true);
+                  setDraft({
+                    title: '',
+                    start: `${dateKey(selectedDate)}T09:00:00`,
+                    end: `${dateKey(selectedDate)}T10:00:00`,
+                    allDay: false,
+                  });
+                }}
+              >
+                <span aria-hidden="true">＋</span> 일정 추가
+              </button>
+            </div>
             {selectedHolidays.length > 0 && (
               <p className={styles.holidayText}>{selectedHolidays.join(', ')}</p>
             )}
             {!events.isLoading && !events.isError && selectedEvents.length === 0 && (
-              <p>일정이 없어요.</p>
+              <div className={styles.emptySchedule}>
+                <span>✦</span>
+                <strong>여유로운 하루예요</strong>
+                <p>새로운 일정을 추가해보세요.</p>
+              </div>
             )}
             {selectedEvents.map((event) => (
               <div className={styles.event} key={`${event.calendar}-${event.id}-${event.start}`}>
@@ -323,12 +418,9 @@ export const CalendarPage = () => {
                   {event.allDay
                     ? '하루 종일'
                     : new Date(event.start).toLocaleString('ko-KR', {
-                        month: 'numeric',
-                        day: 'numeric',
                         hour: '2-digit',
                         minute: '2-digit',
-                      })}{' '}
-                  · {event.calendar}
+                      })}
                 </span>
                 {event.editable && (
                   <div className={styles.eventActions}>
@@ -336,9 +428,11 @@ export const CalendarPage = () => {
                       type="button"
                       onClick={() => {
                         saveEvent.reset();
+                        addEvent.reset();
                         deleteEvent.reset();
                         setEditError('');
                         setEditing(event);
+                        setCreating(false);
                         setDraft({
                           title: event.title,
                           start: event.allDay ? event.start : localDateTime(event.start),
@@ -368,7 +462,7 @@ export const CalendarPage = () => {
                 )}
               </div>
             ))}
-            {editing && draft && (
+            {(editing || creating) && draft && (
               <form
                 className={styles.editForm}
                 onSubmit={(e) => {
@@ -381,17 +475,21 @@ export const CalendarPage = () => {
                       setEditError('제목과 올바른 시작·종료 시각을 입력해 주세요.');
                       return;
                     }
-                    saveEvent.mutate({
-                      id: editing.id,
-                      event: { ...draft, title: draft.title.trim(), start, end },
-                    });
+                    const event: CreateCalendarEvent = {
+                      ...draft,
+                      title: draft.title.trim(),
+                      start,
+                      end,
+                    };
+                    if (creating) addEvent.mutate(event);
+                    else if (editing) saveEvent.mutate({ id: editing.id, event });
                   } catch {
                     setEditError('올바른 시작·종료 시각을 입력해 주세요.');
                   }
                 }}
               >
-                <h3>일정 수정</h3>
-                <p>반복 일정은 선택한 일정만 수정됩니다.</p>
+                <h3>{creating ? '일정 추가' : '일정 수정'}</h3>
+                {!creating && <p>반복 일정은 선택한 일정만 수정됩니다.</p>}
                 <label className={styles.editLabel}>
                   제목
                   <input
@@ -400,6 +498,31 @@ export const CalendarPage = () => {
                     value={draft.title}
                     onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                   />
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.allDay}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        const start = dateKey(new Date(draft.start));
+                        const candidateEnd = dateKey(new Date(draft.end));
+                        const end =
+                          candidateEnd > start
+                            ? candidateEnd
+                            : dateKey(new Date(new Date(`${start}T00:00:00`).getTime() + 86400000));
+                        setDraft({ ...draft, start, end, allDay: true });
+                      } else {
+                        setDraft({
+                          ...draft,
+                          start: `${draft.start}T09:00:00`,
+                          end: `${draft.start}T10:00:00`,
+                          allDay: false,
+                        });
+                      }
+                    }}
+                  />{' '}
+                  하루 종일
                 </label>
                 <label className={styles.editLabel}>
                   시작
@@ -422,13 +545,14 @@ export const CalendarPage = () => {
                   />
                 </label>
                 <div className={styles.eventActions}>
-                  <button type="submit" disabled={saveEvent.isPending}>
-                    저장
+                  <button type="submit" disabled={saveEvent.isPending || addEvent.isPending}>
+                    {creating ? '추가' : '저장'}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setEditing(null);
+                      setCreating(false);
                       setDraft(null);
                     }}
                   >
