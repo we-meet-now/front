@@ -13,6 +13,7 @@ export type CalendarEvent = {
   editable: boolean;
 };
 export type UpdateCalendarEvent = Pick<CalendarEvent, 'title' | 'start' | 'end' | 'allDay'>;
+export type CreateCalendarEvent = UpdateCalendarEvent;
 
 const options = { baseUrl: AUTH_URL, auth: true } as const;
 export const getCalendarStatus = () =>
@@ -35,6 +36,12 @@ export const getCalendarEvents = (year: number, month: number, timezone: string)
     `/google-calendar/events?${new URLSearchParams({ year: String(year), month: String(month), timezone })}`,
     options,
   );
+export const createCalendarEvent = (event: CreateCalendarEvent) =>
+  apiClient<Response<CalendarEvent>>('/google-calendar/events', {
+    ...options,
+    method: 'POST',
+    body: event,
+  });
 export const updateCalendarEvent = (id: string, event: UpdateCalendarEvent) =>
   apiClient<Response<null>>(`/google-calendar/events/${encodeURIComponent(id)}`, {
     ...options,
